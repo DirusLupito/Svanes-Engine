@@ -13,8 +13,8 @@ namespace marching_orders {
  *
  * @return An opaque RGBA image ready for TextureManager::CreateTexture().
  *
- * @throws std::runtime_error if the terrain data is unavailable or invalid.
- * @throws std::length_error if the terrain data is too large to load.
+ * @throws std::runtime_error if the default terrain is unavailable or invalid.
+ * @throws std::length_error if the default terrain is too large to load.
  */
 svanes::ImageData LoadTerrainImage(const Terrain &terrain = Terrain::Get());
 

@@ -43,8 +43,12 @@ constexpr double kInitialZoomRate = 0.5;
 // Exponential growth rate per second while a zoom key remains held.
 constexpr double kZoomRateGrowth = 1.0;
 
-// Create an atlas of potential color tiles for rendering mixed/overlapping control.
-// This way any color that needs to be represented can have an associated tile ID.
+/**
+ * Creates an atlas of color tiles for rendering overlapping control.
+ * Each color and opacity combination has an associated tile ID.
+ *
+ * @return An RGBA image with one pixel per visible tile, in tile ID order.
+ */
 static svanes::ImageData MakeControlAtlas() {
     constexpr auto levels = ControlGrid::kColorLevels;
     const auto &opacities = ControlGrid::kOpacities;
@@ -52,6 +56,7 @@ static svanes::ImageData MakeControlAtlas() {
         .width = static_cast<std::int32_t>(levels * levels),
         .height = static_cast<std::int32_t>(levels * opacities.size())};
     atlas.rgba_pixels.reserve(ControlGrid::kTileCount * 4);
+    // Scenario assigns consecutive IDs to the opacities of each RGB color.
     for (std::uint32_t red = 0; red < levels; ++red) {
         for (std::uint32_t green = 0; green < levels; ++green) {
             for (std::uint32_t blue = 0; blue < levels; ++blue) {
@@ -266,10 +271,14 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             const float dy = position.y - pose.y;
             const float cosine = std::cos(pose.rotation);
             const float sine = std::sin(pose.rotation);
+
+            // Undo the icon's rotation so the click can be tested against
+            // the width and height of the original rectangle.
             const float local_x = dx * cosine + dy * sine;
             const float local_y = -dx * sine + dy * cosine;
             if (std::abs(local_x) <= kUnitIconGeometry.width * 0.5F &&
                 std::abs(local_y) <= kUnitIconGeometry.height * 0.5F) {
+                // Clicking the selected unit again clears the selection.
                 if (previous != id) {
                     selected_unit = id;
                 }

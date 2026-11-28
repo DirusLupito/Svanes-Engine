@@ -92,13 +92,16 @@ private:
     // Local icon entities keyed by the unit IDs used in orders and snapshots.
     std::map<svanes::Entity, svanes::Entity> unit_icons;
 
+    // Server entity ID of the unit selected for orders, if any.
     std::optional<svanes::Entity> selected_unit;
+
+    // Client ID assigned at join. It also identifies the player's team.
     std::uint32_t client_id = 0;
 
     // Texture used to draw units on the map.
     svanes::TextureHandle unit_texture{};
 
-    // Entity that draws the team's control overlay on the terrain.
+    // Entity that draws the teams' control overlay on the terrain.
     svanes::Entity control_map_entity{};
 
     // Magnification relative to the view that fits the whole map.

@@ -14,12 +14,24 @@
 
 namespace marching_orders {
 
+// Uphill slowdown factor per meter of rise per world unit traveled.
 constexpr float kMovementUphillPenalty = 0.005F;
+
+// Maximum distance in world units between checks for water along a step.
 constexpr float kTerrainMovementStep = 0.5F;
 
+// Column and row of a cell in the terrain grid.
 using TerrainCell = std::pair<std::int32_t, std::int32_t>;
 
-// Helper that returns the cell at a given world coordinate.
+/**
+ * Helper that returns the cell at a given world coordinate.
+ *
+ * @param terrain The map centered at the world origin.
+ * @param position The position in world coordinates.
+ *
+ * @return The cell containing the position, or std::nullopt if the position
+ * is nonfinite or outside the map.
+ */
 static std::optional<TerrainCell> CellAt(const Terrain &terrain,
                                          svanes::Vector2D position) {
     const double x = static_cast<double>(position.x) + terrain.Width() * 0.5;
@@ -32,7 +44,17 @@ static std::optional<TerrainCell> CellAt(const Terrain &terrain,
                        static_cast<std::int32_t>(std::floor(y))};
 }
 
-// Helper for checking that terrain cells are traversable
+/**
+ * Helper for checking that terrain cells are traversable.
+ *
+ * @param terrain The map containing both cells.
+ * @param from The cell the unit would leave.
+ * @param to The cell the unit would enter.
+ *
+ * @return True if both cells are land.
+ *
+ * @throws std::out_of_range if a queried cell lies outside the map.
+ */
 static bool CanTraverse(const Terrain &terrain, TerrainCell from,
                         TerrainCell to) {
     return !terrain.IsWaterAt(from.first, from.second) &&
@@ -69,7 +91,6 @@ void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
     UpdateVelocity(world);
 }
 
-// Reduces unit velocity when traversing cells with significant elevation difference
 void Unit::UpdateVelocity(svanes::Registry &world) {
     auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
     motion.velocity_x = 0.0F;
@@ -77,6 +98,7 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
     if (!destination) {
         return;
     }
+
     auto &transform = world.GetComponent<svanes::Transform>(entity);
     const svanes::Vector2D position{transform.x, transform.y};
     const auto offset = *destination - position;
@@ -85,9 +107,13 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
         destination.reset();
         return;
     }
-    // Get the next cell in the direction of movement
+
+    // Get the next cell in the direction of movement.
     const auto direction = offset / distance;
     const auto cell = CellAt(terrain, position).value();
+
+    // The first grid line the unit reaches determines its next cell.
+    // Equal distances mean the heading crosses a corner.
     const auto boundary_distance = [](float coordinate, float direction) {
         if (direction == 0.0F) {
             return std::numeric_limits<float>::infinity();
@@ -104,11 +130,14 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
     if (next_x <= next_y) {
         next.first += direction.x > 0.0F ? 1 : -1;
     }
+
     if (next_y <= next_x) {
         next.second += direction.y > 0.0F ? 1 : -1;
     }
+
     float movement_speed = speed;
-    // Calculate the move speed penalty
+
+    // Calculate the move speed penalty.
     if (std::min(next_x, next_y) < distance && next.first >= 0 &&
         next.first < terrain.Width() && next.second >= 0 &&
         next.second < terrain.Height()) {
@@ -117,6 +146,8 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
                             terrain.ElevationAt(cell.first, cell.second));
         const float spacing =
             std::hypot(next.first - cell.first, next.second - cell.second);
+
+        // Reduce speed according to the uphill slope between the two cells.
         movement_speed /= 1.0F + kMovementUphillPenalty * rise / spacing;
     }
     transform.rotation = std::atan2(offset.y, offset.x);
@@ -132,15 +163,21 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
     auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
     const auto offset =
         *destination - svanes::Vector2D{transform.x, transform.y};
-    // Validate any transform updates. Check to ensure that all traversed tiles are traversable
+
+    // If the target is now behind the unit, physics carried it past the
+    // destination. Check the segment only as far as the target.
     const bool arrived =
         offset.x * motion.velocity_x + offset.y * motion.velocity_y <= 0.0F;
     const svanes::Vector2D position =
         arrived ? *destination : svanes::Vector2D{transform.x, transform.y};
+
+    // Validate the transform update by checking each tile along the step.
     auto previous = CellAt(terrain, previous_position);
     bool traversable = previous && CellAt(terrain, position) &&
                        !terrain.IsWaterAt(previous->first, previous->second);
     const auto movement = position - previous_position;
+
+    // Sample the whole segment so a long step cannot skip a strip of water.
     const auto steps = traversable
                            ? std::max(std::uint32_t{1},
                                       static_cast<std::uint32_t>(std::ceil(
@@ -155,6 +192,8 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
             traversable = false;
             break;
         }
+
+        // At a corner, both routes through the side cells must be dry.
         if (cell->first != previous->first &&
             cell->second != previous->second) {
             const TerrainCell horizontal{cell->first, previous->second};
@@ -169,7 +208,8 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
         }
         previous = cell;
     }
-    // If the transform change was not valid, reset
+
+    // If the transform change was not valid, reset to the previous position.
     if (!traversable) {
         transform.x = previous_position.x;
         transform.y = previous_position.y;

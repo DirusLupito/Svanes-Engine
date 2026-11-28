@@ -27,7 +27,7 @@ constexpr float kControlStampValue = 1.0F;
 // Radius in world units over which a stamp adds influence.
 constexpr float kControlStampRadius = 80.0F;
 
-// Multiplier that reduces control values as terrain elevation increases.
+// Extra path cost, in world units, per meter climbed by a control stamp.
 constexpr float kControlUphillPenalty = 0.025F;
 
 // Time in seconds for accumulated influence to fall by half.
@@ -39,18 +39,28 @@ constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 // Minimum cell influence for each successive visible control tier.
 constexpr std::array kControlThresholds{0.25F, 1.0F, 3.0F};
 
-// Bytes occupied by a server ID, two coordinates, and a heading on the wire.
+// Bytes occupied by one unit's entity ID, position, heading, and team ID.
 constexpr std::size_t kUnitRecordBytes =
     2 * sizeof(std::uint32_t) + 3 * sizeof(float);
 
-// Define team colors for control mapping
+/**
+ * Assigns each team a color for its territorial control.
+ *
+ * @param team The team's ID in the match.
+ *
+ * @return The color used wherever that team contributes influence.
+ */
 static svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
         return {255, 0, 0};
     }
+
     if (team == 2) {
         return {0, 0, 255};
     }
+
+    // Space successive teams around the color wheel by the golden ratio's
+    // fractional part so neighboring IDs get visibly different hues.
     const double hue = std::fmod(team * 0.618033988749895, 1.0) * 6.0;
     const auto channel = static_cast<std::uint8_t>(
         std::lround(255.0 * (1.0 - std::abs(std::fmod(hue, 2.0) - 1.0))));
@@ -61,6 +71,17 @@ static svanes::Color TeamColor(std::uint32_t team) {
     return colors[static_cast<std::size_t>(hue)];
 }
 
+/**
+ * Computes how much of a unit's influence reaches each cell across land.
+ *
+ * @param terrain The map the influence spreads across.
+ * @param location Center of the stamp in world coordinates.
+ * @param origin The terrain's upper-left corner in world coordinates.
+ * @param radius Maximum reach of the stamp in world units.
+ *
+ * @return A stamp callback that scales influence by the cheapest land path
+ * to the sampled cell. Unreachable cells receive zero influence.
+ */
 static auto MakeLandControlDecay(const Terrain &terrain,
                                  svanes::Vector2D location,
                                  svanes::Vector2D origin, float radius) {
@@ -74,12 +95,15 @@ static auto MakeLandControlDecay(const Terrain &terrain,
     const auto end_x = bound(source.x + radius + 1.0F, terrain.Width());
     const auto end_y = bound(source.y + radius + 1.0F, terrain.Height());
     const auto width = static_cast<std::size_t>(end_x - begin_x);
-    // Get elevation costs for stamp grid area
+
+    // Each entry is the cheapest known cost from the unit to a terrain cell.
+    // Infinity marks cells the search has yet to reach.
     std::vector<float> costs(width * static_cast<std::size_t>(end_y - begin_y),
                              std::numeric_limits<float>::infinity());
     using Candidate = std::pair<float, std::size_t>;
     std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>>
         pending;
+
     // Recursive function for flood searching connected squares
     const auto visit = [&](std::int32_t x, std::int32_t y, float cost) {
         if (x < begin_x || x >= end_x || y < begin_y || y >= end_y ||
@@ -103,7 +127,9 @@ static auto MakeLandControlDecay(const Terrain &terrain,
         visit(static_cast<std::int32_t>(std::floor(source.x)),
               static_cast<std::int32_t>(std::floor(source.y)), 0.0F);
     }
-    // Execute flood search. Costs are factored in when visiting squares.
+
+    // Expand the cheapest path first. A longer route can still be cheaper
+    // if it goes around a steep climb.
     while (!pending.empty()) {
         const auto [cost, index] = pending.top();
         pending.pop();
@@ -121,6 +147,8 @@ static auto MakeLandControlDecay(const Terrain &terrain,
                     next_x >= end_x || next_y < begin_y || next_y >= end_y) {
                     continue;
                 }
+
+                // A diagonal step needs land on both sides of the corner.
                 if (dx != 0 && dy != 0 &&
                     (terrain.IsWaterAt(next_x, y) ||
                      terrain.IsWaterAt(x, next_y))) {
@@ -151,7 +179,21 @@ static auto MakeLandControlDecay(const Terrain &terrain,
     };
 }
 
+/**
+ * Holds one team's contribution to territorial control.
+ *
+ * FIELDS:
+ * - influence stores the team's accumulated influence in each control cell.
+ * - color is the team's base color on the control overlay.
+ * - TeamControl() creates an empty influence map for the team.
+ */
 struct TeamControl {
+    /**
+     * Creates an influence map covering the match's control grid.
+     *
+     * @param team The team whose influence is recorded.
+     * @param control The grid that supplies the map's dimensions and origin.
+     */
     TeamControl(std::uint32_t team, const ControlGrid &control)
         : influence(control.columns, control.rows, control.cell_size,
                     control.origin),
@@ -166,7 +208,7 @@ struct TeamControl {
  *
  * FIELDS:
  * - world contains the units' movement and physics components.
- * - influence accumulates the exact control value in each cell.
+ * - teams holds each team's control state, keyed by team ID.
  * - tics_until_stamp counts the simulation tics before units contribute again.
  */
 struct Scenario::Simulation {
@@ -316,7 +358,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     server.tics_until_stamp =
         stamp ? kControlStampInterval : server.tics_until_stamp - delta_tics;
 
-    // Resolve arrivals before stamping influence at each unit's position.
+    // Stamp from the accepted position after resolving each unit's movement.
     for (auto &[id, state] : units) {
         server.world.GetComponent<Unit>(id).PhysicsUpdate(server.world);
         state.transform = server.world.GetComponent<svanes::Transform>(id);
@@ -331,10 +373,10 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         }
     }
 
-    // Convert accumulated influence into the control tiers sent to clients.
+    // Each team's share of the influence determines the cell's color.
+    // The total influence determines how opaque that color appears.
     for (std::uint32_t y = 0; y < control.rows; ++y) {
         for (std::uint32_t x = 0; x < control.columns; ++x) {
-            // Calculate what color a tile should be based on all teams current control there
             double value = 0.0;
             double red = 0.0;
             double green = 0.0;
@@ -365,6 +407,9 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
                 (channel(red) * ControlGrid::kColorLevels + channel(green)) *
                     ControlGrid::kColorLevels +
                 channel(blue);
+
+            // Each atlas color has one tile per opacity. The first visible
+            // tier is one, since the tile map reserves ID zero for empty cells.
             tile = static_cast<std::uint16_t>(
                 color * ControlGrid::kOpacities.size() + tier);
         }
@@ -408,7 +453,7 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
             "Scenario snapshot has an invalid roster or control grid size.");
     }
 
-    // Keep the previous roster and tiers together until every field is valid.
+    // Keep the previous roster and control tiles until every field is valid.
     std::map<svanes::Entity, UnitState> received;
     for (std::uint32_t i = 0; i < count; ++i) {
         const auto id = reader.ReadUint32();

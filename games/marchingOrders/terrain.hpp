@@ -7,20 +7,18 @@
 namespace marching_orders {
 
 /**
- * Provides read-only access to the map's elevation in whole meters.
- * Cell (0, 0) is at the top left. Columns increase to the right and rows
- * increase downward.
+ * Represents the terrain and general environment of a scenario.
  */
 class Terrain {
 public:
     /**
      * Loads the terrain on first use and shares it for the life of the process.
      *
-     * @return The elevation grid for the map.
+     * @return The shared terrain for the map.
      *
-     * @throws std::runtime_error if the elevation data is unavailable or
+     * @throws std::runtime_error if the terrain data is unavailable or
      * invalid.
-     * @throws std::length_error if the elevation data is too large to load.
+     * @throws std::length_error if the terrain data is too large to load.
      */
     static const Terrain &Get();
 
@@ -50,11 +48,21 @@ public:
      */
     std::int16_t ElevationAt(std::int32_t x, std::int32_t y) const;
 
+    /**
+     * Reports whether a terrain cell is water.
+     *
+     * @param x Zero-based column in the grid.
+     * @param y Zero-based row in the grid.
+     *
+     * @return True if the cell is water, false if it is land.
+     *
+     * @throws std::out_of_range if either coordinate is outside the grid.
+     */
     bool IsWaterAt(std::int32_t x, std::int32_t y) const;
 
 private:
     /**
-     * Decodes the packaged elevation samples into the grid.
+     * Loads the map's elevations and water mask.
      */
     Terrain();
 
@@ -78,8 +86,11 @@ private:
      */
     Terrain &operator=(const Terrain &) = delete;
 
-    // Elevations in meters, stored row by row.
+    // Elevations in meters, stored row by row. Cell (0, 0) is at the top
+    // left. Columns increase to the right and rows increase downward.
     std::vector<std::int16_t> elevations;
+
+    // One byte per terrain cell in row-major order. One marks water.
     std::vector<std::byte> water_mask;
 };
 

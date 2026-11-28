@@ -16,6 +16,13 @@
 
 namespace marching_orders {
 
+/**
+ * Identifies the order carried by a client request.
+ *
+ * MEMBERS:
+ * - Move directs an existing unit to a destination.
+ * - Spawn requests a new unit at a position on the map.
+ */
 enum class OrderType : std::uint8_t { Move, Spawn };
 
 /**
@@ -50,13 +57,44 @@ struct MoveOrder {
     static MoveOrder Decode(const svanes::NetworkMessage &message);
 };
 
+/**
+ * Requests a new unit for the client issuing the order.
+ *
+ * FIELDS:
+ * - position is the requested spawn point in world coordinates.
+ * - Encode() builds the request sent to the server.
+ * - Decode() reads a spawn request received from a client.
+ */
 struct SpawnOrder {
     svanes::Vector2D position;
 
+    /**
+     * Encodes the spawn order for delivery to the server.
+     *
+     * @return The complete spawn request.
+     */
     svanes::NetworkMessage Encode() const;
+
+    /**
+     * Reads a spawn request from a client.
+     *
+     * @param message The complete request.
+     *
+     * @return The order with its requested world position.
+     *
+     * @throws std::invalid_argument if the message is malformed, contains
+     * another order type, or specifies a nonfinite position.
+     */
     static SpawnOrder Decode(const svanes::NetworkMessage &message);
 };
 
+/**
+ * Describes a unit as it appears in the match state shared with clients.
+ *
+ * FIELDS:
+ * - transform gives the unit's world position and heading.
+ * - team identifies the team that owns the unit.
+ */
 struct UnitState {
     svanes::Transform transform;
     std::uint32_t team;
@@ -66,11 +104,15 @@ struct UnitState {
  * Describes territorial control as it is visible to players.
  *
  * FIELDS:
+ * - kColorLevels is the number of distinct values per RGB channel.
+ * - kOpacities gives the alpha values for visible control, weakest first.
+ * - kTileCount is the number of visible color and opacity combinations.
  * - columns gives the width in cells.
  * - rows gives the height in cells.
  * - cell_size is the side length of a cell in world units.
  * - origin is the upper-left corner of the grid in world coordinates.
- * - tiers holds the control level of each cell in row-major order.
+ * - tiles holds the control atlas IDs in row-major order. Zero leaves the
+ *   terrain visible without an overlay.
  */
 struct ControlGrid {
     static constexpr std::uint32_t kColorLevels = 16;
@@ -119,9 +161,9 @@ public:
     const Terrain &GetTerrain() const;
 
     /**
-     * Provides the latest unit poses in world coordinates.
+     * Provides the current unit roster.
      *
-     * @return Unit transforms keyed by their server entity IDs.
+     * @return Unit states keyed by their server entity IDs.
      */
     const std::map<svanes::Entity, UnitState> &GetUnits() const;
 
@@ -135,10 +177,15 @@ public:
     /**
      * Adds a unit to the server simulation.
      *
-     * @param position Initial world position.
-     * @param speed Travel speed in world units per second.
+     * @param position Initial world position on land.
+     * @param speed Base travel speed in world units per second.
+     * @param team The team that owns the unit.
      *
      * @return The server entity ID used to address the unit in orders.
+     *
+     * @throws std::invalid_argument if the position is outside the map, on
+     * water, or nonfinite, or if the speed is nonfinite or nonpositive.
+     * @throws std::logic_error if called on a client scenario.
      */
     svanes::Entity SpawnUnit(svanes::Vector2D position, float speed,
                              std::uint32_t team = 0);
@@ -147,6 +194,8 @@ public:
      * Removes a unit from the server simulation and subsequent snapshots.
      *
      * @param id Server entity ID of the unit to remove.
+     *
+     * @throws std::logic_error if called on a client scenario.
      */
     void RemoveUnit(svanes::Entity id);
 
@@ -156,20 +205,28 @@ public:
      * @param order The addressed unit and its requested destination.
      *
      * @return True if the unit exists and received the order.
+     *
+     * @throws std::invalid_argument if the unit exists and the destination
+     * is nonfinite, outside the map, or on water.
+     * @throws std::logic_error if called on a client scenario.
      */
     bool MoveUnit(const MoveOrder &order);
 
     /**
-     * Resolves unit arrivals and updates territorial control after physics.
+     * Resolves unit movement and updates territorial control after physics.
      *
      * @param delta_tics Elapsed simulation time for the match, in microseconds.
+     *
+     * @throws std::logic_error if called on a client scenario.
      */
     void Advance(svanes::TicCount delta_tics);
 
     /**
-     * Encodes the complete unit roster and control tiers for this map.
+     * Encodes the complete unit roster and territorial control for this map.
      *
      * @return A snapshot that a client can apply independently of earlier ones.
+     *
+     * @throws std::length_error if the unit count exceeds the wire format.
      */
     svanes::NetworkMessage MakeSnapshot() const;
 
@@ -180,6 +237,7 @@ public:
      *
      * @throws std::invalid_argument if the snapshot does not describe a valid
      * match state for this map.
+     * @throws std::logic_error if called on a server scenario.
      */
     void ApplySnapshot(const svanes::NetworkMessage &message);
 
@@ -198,7 +256,7 @@ private:
     // Terrain for the lifetime of the match.
     const Terrain &terrain;
 
-    // Latest completed world transform for each server unit.
+    // Latest state of each unit, keyed by its server entity ID.
     std::map<svanes::Entity, UnitState> units;
 
     // Territorial control as reported to clients.
