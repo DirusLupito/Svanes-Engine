@@ -16,6 +16,8 @@ add_executable(svanes_game_marching_orders
     client/marching_orders_client.hpp
     client/terrain_image.cpp
     client/terrain_image.hpp
+    client/unit_image.cpp
+    client/unit_image.hpp
 )
 target_link_libraries(svanes_game_marching_orders PRIVATE svanes_marching_orders_common)
 svanes_game_package(svanes_game_marching_orders marchingOrders marchingOrders marchingOrders)

@@ -1,7 +1,6 @@
 #include "marching_orders_client.hpp"
 #include "terrain_image.hpp"
 
-#include <svanes/asset_path.hpp>
 #include <svanes/camera2d.hpp>
 #include <svanes/input/input_manager.hpp>
 #include <svanes/network/clientserver/network_client.hpp>
@@ -14,17 +13,9 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
-#include <numbers>
 #include <stdexcept>
 
 namespace marching_orders {
-
-// Size of a unit icon on the map, in world units.
-constexpr svanes::Rectangle2D kUnitIconGeometry{.width = 17.5F,
-                                                .height = 8.75F};
-
-// Rotation from the unit's heading to the icon's long edge, in radians.
-constexpr float kUnitIconRotationOffset = std::numbers::pi_v<float> / 2.0F;
 
 // Camera travel in screen pixels per second while an arrow key is held.
 constexpr float kKeyboardPanPixelsPerSecond = 480.0F;
@@ -101,8 +92,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     overlay.cells.resize(control.tiles.size());
     context.world.AddComponent<svanes::ZOrder>(control_map_entity,
                                                svanes::ZOrder{1});
-    unit_texture = context.assets.LoadTexture(
-        svanes::AssetPath("assets/marchingOrders/sprites/infantry_01.png"));
+    unit_texture = UnitImage::LoadTexture(context.assets);
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
 }
 
@@ -209,28 +199,17 @@ void MarchingOrdersClient::UpdateCamera(
 
 void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     const auto &units = scenario.GetUnits();
-    std::erase_if(unit_icons, [&](const auto &icon) {
-        if (units.contains(icon.first)) {
+    std::erase_if(unit_images, [&](const auto &entry) {
+        if (units.contains(entry.first)) {
             return false;
         }
-        world.DestroyEntity(icon.second);
+        world.DestroyEntity(entry.second.GetEntity());
         return true;
     });
 
     for (const auto &[id, state] : units) {
-        auto [icon, inserted] = unit_icons.try_emplace(id);
-        if (inserted) {
-            icon->second = world.CreateEntity();
-            world.AddComponent<svanes::Sprite>(
-                icon->second, svanes::Sprite{.texture = unit_texture,
-                                             .geometry = kUnitIconGeometry});
-            world.AddComponent<svanes::ZOrder>(icon->second, svanes::ZOrder{2});
-            world.AddComponent<svanes::Transform>(icon->second);
-        }
-
-        auto &pose = world.GetComponent<svanes::Transform>(icon->second);
-        pose = state.transform;
-        pose.rotation += kUnitIconRotationOffset;
+        auto image = unit_images.try_emplace(id, world, unit_texture).first;
+        image->second.SetPose(world, state.transform);
     }
 
     auto &overlay = world.GetComponent<svanes::TileMap>(control_map_entity);
@@ -261,23 +240,11 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     if (context.input.WasMouseButtonPressed(svanes::MouseButton::Left)) {
         const auto previous = selected_unit;
         selected_unit.reset();
-        for (const auto &[id, icon] : unit_icons) {
+        for (const auto &[id, image] : unit_images) {
             if (units.at(id).team != client_id) {
                 continue;
             }
-            const auto &pose =
-                context.world.GetComponent<svanes::Transform>(icon);
-            const float dx = position.x - pose.x;
-            const float dy = position.y - pose.y;
-            const float cosine = std::cos(pose.rotation);
-            const float sine = std::sin(pose.rotation);
-
-            // Undo the icon's rotation so the click can be tested against
-            // the width and height of the original rectangle.
-            const float local_x = dx * cosine + dy * sine;
-            const float local_y = -dx * sine + dy * cosine;
-            if (std::abs(local_x) <= kUnitIconGeometry.width * 0.5F &&
-                std::abs(local_y) <= kUnitIconGeometry.height * 0.5F) {
+            if (image.Contains(context.world, {position.x, position.y})) {
                 // Clicking the selected unit again clears the selection.
                 if (previous != id) {
                     selected_unit = id;

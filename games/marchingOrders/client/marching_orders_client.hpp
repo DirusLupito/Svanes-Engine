@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../scenario.hpp"
+#include "unit_image.hpp"
 
 #include <svanes/entity.hpp>
 #include <svanes/network/clientserver/IClient.hpp>
@@ -89,8 +90,8 @@ private:
     // Match state received from the server.
     Scenario scenario{Terrain::Get()};
 
-    // Local icon entities keyed by the unit IDs used in orders and snapshots.
-    std::map<svanes::Entity, svanes::Entity> unit_icons;
+    // Local unit images keyed by the unit IDs used in orders and snapshots.
+    std::map<svanes::Entity, UnitImage> unit_images;
 
     // Server entity ID of the unit selected for orders, if any.
     std::optional<svanes::Entity> selected_unit;
