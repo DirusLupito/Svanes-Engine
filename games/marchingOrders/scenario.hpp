@@ -195,7 +195,7 @@ public:
      *
      * @param position Initial world position of the unit.
      * @param type The kind of unit to spawn.
-     * @param team The team that owns the unit.
+     * @param team The team that owns the unit. Defaults to team 0.
      *
      * @return The server entity ID used to address the unit in orders.
      *

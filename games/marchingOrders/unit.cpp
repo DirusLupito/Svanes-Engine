@@ -1,6 +1,10 @@
 #include "unit.hpp"
 #include "terrain.hpp"
+#include "units/armor.hpp"
+#include "units/field_artillery.hpp"
 #include "units/infantry.hpp"
+#include "units/mechanized_infantry.hpp"
+#include "units/recon.hpp"
 
 #include <svanes/geometry/geometry.hpp>
 #include <svanes/kinematic_system.hpp>
@@ -28,6 +32,14 @@ static const UnitRules &RulesFor(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
         return InfantryRules;
+    case UnitType::Armor:
+        return ArmorRules;
+    case UnitType::Recon:
+        return ReconRules;
+    case UnitType::FieldArtillery:
+        return FieldArtilleryRules;
+    case UnitType::MechanizedInfantry:
+        return MechanizedInfantryRules;
     case UnitType::Count:
         break;
     }

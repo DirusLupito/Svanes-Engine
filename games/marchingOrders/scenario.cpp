@@ -195,6 +195,7 @@ struct TeamControl {
  * - world contains the units' movement and physics components.
  * - teams holds each team's control state, keyed by team ID.
  * - tics_until_stamp counts the simulation tics before units contribute again.
+ *   It starts at zero so units contribute on the first simulation step.
  */
 struct Scenario::Simulation {
     svanes::Registry &world;

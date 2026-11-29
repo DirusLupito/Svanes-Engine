@@ -31,6 +31,22 @@ struct UnitVisual {
 };
 
 /**
+ * Builds the team-colored frame shared by friendly unit symbols.
+ *
+ * @param color The team's color inside the frame.
+ *
+ * @return The frame ready for the unit's symbol to be drawn over it.
+ */
+UnitVisual CreateUnitFrame(svanes::Color color);
+
+/**
+ * Builds a diagonal across the inside of a unit frame.
+ *
+ * @return A stripe from the lower-left corner to the upper-right corner.
+ */
+svanes::GeometryPart2D CreateUnitDiagonal();
+
+/**
  * Represents a unit on the client's map.
  */
 class UnitImage {

@@ -9,7 +9,8 @@ namespace marching_orders {
 /**
  * Builds the image the client uses to display the terrain.
  *
- * @param terrain The elevation grid for the match.
+ * @param terrain The elevation grid for the match. Defaults to the shared
+ * terrain returned by Terrain::Get().
  *
  * @return An opaque RGBA image ready for TextureManager::CreateTexture().
  *

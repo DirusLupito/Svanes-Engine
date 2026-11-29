@@ -19,27 +19,45 @@ class Terrain;
  *
  * MEMBERS:
  * - Infantry represents a unit of foot soldiers.
+ * - Armor represents an armored unit.
+ * - Recon represents a reconnaissance unit.
+ * - FieldArtillery represents a field artillery unit.
+ * - MechanizedInfantry represents infantry mounted in tracked vehicles.
  * - Count is a sentinel value for the number of unit types. It is not a valid
  * unit type.
  */
-enum class UnitType : std::uint8_t { Infantry, Count };
+enum class UnitType : std::uint8_t {
+    Infantry,
+    Armor,
+    Recon,
+    FieldArtillery,
+    MechanizedInfantry,
+    Count
+};
 
 /**
  * Describes how a unit moves and contributes to territorial control.
+ * A unit type can override individual fields and use the defaults for the rest.
  *
  * FIELDS:
- * - base_speed is the travel speed on level ground in world units per second.
+ * - base_speed is the travel speed on level ground, in world units per second.
+ *   The default is 80.
  * - uphill_penalty is the slowdown factor per meter of rise per world unit.
- * - can_cross_water indicates whether the unit can occupy water cells.
- * - control_strength is the influence added at the center of a stamp.
- * - control_radius is the maximum reach of a stamp in world units.
+ *   At the default of 0.005, a rise of 200 meters in one world unit halves
+ *   the unit's speed.
+ * - can_cross_water indicates whether the unit can occupy water cells. It
+ *   defaults to false, so the unit can only travel over land.
+ * - control_strength is the influence added at the center of each stamp.
+ *   The default is 1 unit of influence.
+ * - control_radius is the maximum reach of a stamp, in world units. The
+ *   default is 80.
  */
 struct UnitRules {
-    float base_speed;
-    float uphill_penalty;
-    bool can_cross_water;
-    float control_strength;
-    float control_radius;
+    float base_speed = 80.0F;
+    float uphill_penalty = 0.005F;
+    bool can_cross_water = false;
+    float control_strength = 1.0F;
+    float control_radius = 80.0F;
 };
 
 /**
@@ -57,7 +75,7 @@ public:
      * It must outlive the unit.
      * @param position The initial position that the unit will be created at.
      * @param type The kind of unit to create.
-     * @param team The ID of the team that this unit belongs to.
+     * @param team The ID of the team that owns the unit. Defaults to team 0.
      *
      * @throws std::invalid_argument if the position is nonfinite, outside the
      * map, or on terrain the unit cannot enter, or if the type is unknown.

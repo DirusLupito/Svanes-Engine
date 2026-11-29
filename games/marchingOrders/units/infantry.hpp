@@ -4,6 +4,7 @@
 
 namespace svanes {
 struct Color;
+struct CompositeShape2D;
 }
 
 namespace marching_orders {
@@ -11,11 +12,14 @@ namespace marching_orders {
 struct UnitVisual;
 
 // Movement and territorial control rules for infantry.
-inline constexpr UnitRules InfantryRules{.base_speed = 80.0F,
-                                         .uphill_penalty = 0.005F,
-                                         .can_cross_water = false,
-                                         .control_strength = 1.0F,
-                                         .control_radius = 80.0F};
+inline constexpr UnitRules InfantryRules{};
+
+/**
+ * Builds the cross shared by infantry symbols.
+ *
+ * @return The two diagonals in the frame's local coordinates.
+ */
+svanes::CompositeShape2D CreateInfantryCross();
 
 /**
  * Creates the infantry symbol for the client's map.

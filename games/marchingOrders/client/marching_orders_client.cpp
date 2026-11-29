@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace marching_orders {
 
@@ -255,11 +256,20 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             }
         }
     }
-    if (context.network.IsConnected() &&
-        context.input.WasPressed(svanes::Key::P)) {
-        const SpawnOrder order{.position = {position.x, position.y},
-                               .type = UnitType::Infantry};
-        context.network.Send(order.Encode());
+    if (context.network.IsConnected()) {
+        constexpr std::pair<svanes::Key, UnitType> spawn_keys[] = {
+            {svanes::Key::P, UnitType::Infantry},
+            {svanes::Key::A, UnitType::Armor},
+            {svanes::Key::R, UnitType::Recon},
+            {svanes::Key::F, UnitType::FieldArtillery},
+            {svanes::Key::M, UnitType::MechanizedInfantry}};
+        for (const auto &[key, type] : spawn_keys) {
+            if (context.input.WasPressed(key)) {
+                const SpawnOrder order{.position = {position.x, position.y},
+                                       .type = type};
+                context.network.Send(order.Encode());
+            }
+        }
     }
     if (context.network.IsConnected() && selected_unit &&
         context.input.WasMouseButtonPressed(svanes::MouseButton::Right)) {

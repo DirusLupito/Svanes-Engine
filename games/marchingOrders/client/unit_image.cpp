@@ -1,14 +1,44 @@
 #include "unit_image.hpp"
+#include "../units/armor.hpp"
+#include "../units/field_artillery.hpp"
 #include "../units/infantry.hpp"
+#include "../units/mechanized_infantry.hpp"
+#include "../units/recon.hpp"
 
 #include <svanes/registry.hpp>
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 
 namespace marching_orders {
+
+// The team-colored area inside a unit's frame, in world units.
+constexpr svanes::Rectangle2D kUnitInterior{.width = 10.0F, .height = 5.0F};
+
+// The width of the frame's black border, in world units.
+constexpr float kUnitBorder = 1.0F;
+
+UnitVisual CreateUnitFrame(svanes::Color color) {
+    constexpr svanes::Rectangle2D frame{
+        .width = kUnitInterior.width + 2.0F * kUnitBorder,
+        .height = kUnitInterior.height + 2.0F * kUnitBorder};
+    return {.bounds = frame,
+            .heading_offset = std::numbers::pi_v<float> / 2.0F,
+            .layers = {{.color = {}, .geometry = frame},
+                       {.color = color, .geometry = kUnitInterior}}};
+}
+
+svanes::GeometryPart2D CreateUnitDiagonal() {
+    const svanes::Rectangle2D stripe{
+        .width = std::hypot(kUnitInterior.width, kUnitInterior.height),
+        .height = kUnitBorder};
+    return {.shape = stripe,
+            .transform = {.rotation = -std::atan2(kUnitInterior.height,
+                                                  kUnitInterior.width)}};
+}
 
 /**
  * Builds the visual for the requested unit type.
@@ -24,6 +54,14 @@ static UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
     switch (type) {
     case UnitType::Infantry:
         return CreateInfantryVisual(color);
+    case UnitType::Armor:
+        return CreateArmorVisual(color);
+    case UnitType::Recon:
+        return CreateReconVisual(color);
+    case UnitType::FieldArtillery:
+        return CreateFieldArtilleryVisual(color);
+    case UnitType::MechanizedInfantry:
+        return CreateMechanizedInfantryVisual(color);
     case UnitType::Count:
         break;
     }
