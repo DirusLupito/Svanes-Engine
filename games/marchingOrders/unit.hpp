@@ -1,6 +1,7 @@
 #pragma once
 
 #include <svanes/entity.hpp>
+#include <svanes/timeline_system.hpp>
 #include <svanes/vector2d.hpp>
 
 #include <cstdint>
@@ -178,7 +179,18 @@ private:
      */
     void UpdateVelocity(svanes::Registry &world);
 
+    /**
+     * Updates the unit's combat state, depending on its type.
+     * 
+     * @param world The registry holding the unit having its state updated.
+     */
     void UpdateInfantryCombat(svanes::Registry &world);
+
+    /**
+     * Attempts to execute an attack against a target unit.
+     */
+    void Attack(svanes::Registry &world, svanes::Entity target);
+    void HandleDeath(svanes::Registry &world);
 
     // Terrain map for calculating movement speed and checking traversability.
     const Terrain &terrain;
@@ -194,6 +206,7 @@ private:
     UnitMode mode = UnitMode::Defending;
     std::optional<svanes::Entity> combat_target;
     float defense_heading = 0.0F;
+    svanes::TicCount next_attack_tic = 0;
 
     // The type of this unit.
     UnitType type;

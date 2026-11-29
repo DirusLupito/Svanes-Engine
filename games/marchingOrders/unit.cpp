@@ -259,6 +259,42 @@ void Unit::UpdateCombat(svanes::Registry &world) {
     }
 }
 
+void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
+    if (current_health <= 0.0F || rules.attack_damage <= 0.0F ||
+        rules.attack_speed <= 0.0F || !world.HasComponent<Unit>(target)) {
+        return;
+    }
+    auto &enemy = world.GetComponent<Unit>(target);
+    if (enemy.team == team || enemy.current_health <= 0.0F) {
+        return;
+    }
+    const auto now =
+        world.GetComponent<svanes::Timeline>(entity).GetTotalTics();
+    if (now < next_attack_tic) {
+        return;
+    }
+    const auto &pose = world.GetComponent<svanes::Transform>(entity);
+    const auto &target_pose = world.GetComponent<svanes::Transform>(target);
+    if (std::hypot(target_pose.x - pose.x, target_pose.y - pose.y) >
+        rules.attack_range) {
+        return;
+    }
+    next_attack_tic = now + svanes::SecondsToTics(1.0 / rules.attack_speed);
+    enemy.current_health =
+        std::max(0.0F, enemy.current_health - rules.attack_damage);
+    if (enemy.current_health == 0.0F) {
+        enemy.HandleDeath(world);
+    }
+}
+
+void Unit::HandleDeath(svanes::Registry &world) {
+    current_health = 0.0F;
+    destination.reset();
+    combat_target.reset();
+    mode = UnitMode::Defending;
+    UpdateVelocity(world);
+}
+
 svanes::Entity Unit::GetEntity() const { return entity; }
 
 UnitType Unit::GetType() const { return type; }

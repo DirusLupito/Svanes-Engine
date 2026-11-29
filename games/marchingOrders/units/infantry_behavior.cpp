@@ -81,9 +81,7 @@ void Unit::UpdateInfantryCombat(svanes::Registry &world) {
         if (mode == UnitMode::Pursuing) {
             const float distance = std::hypot(dx, dy);
             if (distance > rules.attack_range) {
-                destination =
-                    svanes::Vector2D{target_pose.x, target_pose.y} -
-                    svanes::Vector2D{dx, dy} * (rules.attack_range / distance);
+                destination = svanes::Vector2D{target_pose.x, target_pose.y};
             } else {
                 destination.reset();
             }
@@ -92,6 +90,7 @@ void Unit::UpdateInfantryCombat(svanes::Registry &world) {
         if (dx != 0.0F || dy != 0.0F) {
             pose.rotation = std::atan2(dy, dx);
         }
+        Attack(world, *combat_target);
     }
 }
 

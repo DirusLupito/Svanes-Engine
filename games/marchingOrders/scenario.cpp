@@ -399,9 +399,10 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     // Stamp from the accepted position after resolving each unit's movement.
     for (auto &[id, state] : units) {
         auto &unit = server.world.GetComponent<Unit>(id);
+        if (unit.GetCurrentHealth() <= 0.0F) {
+            continue;
+        }
         unit.PhysicsUpdate(server.world);
-        state.current_health = unit.GetCurrentHealth();
-        state.morale = unit.GetMorale();
         if (stamp) {
             const auto &rules = unit.GetRules();
             const auto &pose = server.world.GetComponent<svanes::Transform>(id);
@@ -415,7 +416,20 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     }
     for (auto &[id, state] : units) {
         server.world.GetComponent<Unit>(id).UpdateCombat(server.world);
+    }
+    for (auto it = units.begin(); it != units.end();) {
+        const auto id = it->first;
+        const auto &unit = server.world.GetComponent<Unit>(id);
+        if (unit.GetCurrentHealth() <= 0.0F) {
+            ++it;
+            RemoveUnit(id);
+            continue;
+        }
+        auto &state = it->second;
         state.transform = server.world.GetComponent<svanes::Transform>(id);
+        state.current_health = unit.GetCurrentHealth();
+        state.morale = unit.GetMorale();
+        ++it;
     }
 
     // Each team's share of the influence determines the cell's color.
