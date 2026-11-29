@@ -95,6 +95,9 @@ private:
     // Server entity ID of the unit selected for orders, if any.
     std::optional<svanes::Entity> selected_unit;
 
+    // The type requested by the next spawn, starting with infantry.
+    UnitType next_spawn_type = UnitType::Infantry;
+
     // Client ID assigned at join. It also identifies the player's team.
     std::uint32_t client_id = 0;
 

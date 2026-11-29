@@ -256,20 +256,14 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             }
         }
     }
-    if (context.network.IsConnected()) {
-        constexpr std::pair<svanes::Key, UnitType> spawn_keys[] = {
-            {svanes::Key::P, UnitType::Infantry},
-            {svanes::Key::A, UnitType::Armor},
-            {svanes::Key::R, UnitType::Recon},
-            {svanes::Key::F, UnitType::FieldArtillery},
-            {svanes::Key::M, UnitType::MechanizedInfantry}};
-        for (const auto &[key, type] : spawn_keys) {
-            if (context.input.WasPressed(key)) {
-                const SpawnOrder order{.position = {position.x, position.y},
-                                       .type = type};
-                context.network.Send(order.Encode());
-            }
-        }
+    if (context.network.IsConnected() &&
+        context.input.WasPressed(svanes::Key::P)) {
+        const SpawnOrder order{.position = {position.x, position.y},
+                               .type = next_spawn_type};
+        context.network.Send(order.Encode());
+        const auto next = std::to_underlying(next_spawn_type) + 1;
+        next_spawn_type =
+            static_cast<UnitType>(next % std::to_underlying(UnitType::Count));
     }
     if (context.network.IsConnected() && selected_unit &&
         context.input.WasMouseButtonPressed(svanes::MouseButton::Right)) {

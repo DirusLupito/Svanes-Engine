@@ -11,7 +11,8 @@ namespace marching_orders {
 struct UnitVisual;
 
 // Movement and territorial control rules for armor.
-inline constexpr UnitRules ArmorRules{};
+inline constexpr UnitRules ArmorRules{.base_speed = 240.0F,
+                                      .uphill_penalty = 0.04F};
 
 /**
  * Creates the armor symbol for the client's map.
