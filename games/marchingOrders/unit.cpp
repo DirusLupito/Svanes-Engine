@@ -101,6 +101,12 @@ void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
         throw std::invalid_argument(
             "Unit cannot enter the requested destination.");
     }
+    if (combat_target) {
+        world.GetComponent<svanes::Transform>(entity).rotation =
+            defense_heading;
+    }
+    combat_target.reset();
+    mode = UnitMode::Moving;
     destination = position;
     UpdateVelocity(world);
 }
@@ -110,6 +116,9 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
     motion.velocity_x = 0.0F;
     motion.velocity_y = 0.0F;
     if (!destination) {
+        if (mode == UnitMode::Moving) {
+            mode = UnitMode::Defending;
+        }
         return;
     }
 
@@ -119,6 +128,7 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
     const float distance = std::hypot(offset.x, offset.y);
     if (distance == 0.0F) {
         destination.reset();
+        mode = UnitMode::Defending;
         return;
     }
 
@@ -233,6 +243,16 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
     }
     previous_position = {transform.x, transform.y};
     UpdateVelocity(world);
+}
+
+void Unit::UpdateCombat(svanes::Registry &world) {
+    switch (type) {
+    case UnitType::Infantry:
+        UpdateInfantryCombat(world);
+        break;
+    default:
+        break;
+    }
 }
 
 svanes::Entity Unit::GetEntity() const { return entity; }

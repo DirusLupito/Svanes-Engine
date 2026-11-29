@@ -370,19 +370,22 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     for (auto &[id, state] : units) {
         auto &unit = server.world.GetComponent<Unit>(id);
         unit.PhysicsUpdate(server.world);
-        state.transform = server.world.GetComponent<svanes::Transform>(id);
         state.current_health = unit.GetCurrentHealth();
         state.morale = unit.GetMorale();
         if (stamp) {
             const auto &rules = unit.GetRules();
-            const svanes::Vector2D position{state.transform.x,
-                                            state.transform.y};
+            const auto &pose = server.world.GetComponent<svanes::Transform>(id);
+            const svanes::Vector2D position{pose.x, pose.y};
             server.teams.at(state.team)
                 .influence.Stamp(
                     position, rules.control_strength, rules.control_radius,
                     MakeLandControlDecay(terrain, position, control.origin,
                                          rules.control_radius));
         }
+    }
+    for (auto &[id, state] : units) {
+        server.world.GetComponent<Unit>(id).UpdateCombat(server.world);
+        state.transform = server.world.GetComponent<svanes::Transform>(id);
     }
 
     // Each team's share of the influence determines the cell's color.

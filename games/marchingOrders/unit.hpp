@@ -35,6 +35,8 @@ enum class UnitType : std::uint8_t {
     Count
 };
 
+enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
+
 /**
  * Describes how a unit moves and contributes to territorial control.
  * A unit type can override individual fields and use the defaults for the rest.
@@ -110,6 +112,8 @@ public:
      */
     void PhysicsUpdate(svanes::Registry &world);
 
+    void UpdateCombat(svanes::Registry &world);
+
     /**
      * Returns the entity representing this unit.
      *
@@ -172,6 +176,8 @@ private:
      */
     void UpdateVelocity(svanes::Registry &world);
 
+    void UpdateInfantryCombat(svanes::Registry &world);
+
     // Terrain map for calculating movement speed and checking traversability.
     const Terrain &terrain;
 
@@ -183,6 +189,9 @@ private:
 
     // This unit's destination for movement.
     std::optional<svanes::Vector2D> destination;
+    UnitMode mode = UnitMode::Defending;
+    std::optional<svanes::Entity> combat_target;
+    float defense_heading = 0.0F;
 
     // The type of this unit.
     UnitType type;
