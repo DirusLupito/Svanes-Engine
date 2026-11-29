@@ -92,7 +92,6 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     overlay.cells.resize(control.tiles.size());
     context.world.AddComponent<svanes::ZOrder>(control_map_entity,
                                                svanes::ZOrder{1});
-    unit_texture = UnitImage::LoadTexture(context.assets);
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
 }
 
@@ -203,12 +202,15 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
         if (units.contains(entry.first)) {
             return false;
         }
-        world.DestroyEntity(entry.second.GetEntity());
+        entry.second.Remove(world);
         return true;
     });
 
     for (const auto &[id, state] : units) {
-        auto image = unit_images.try_emplace(id, world, unit_texture).first;
+        auto image =
+            unit_images
+                .try_emplace(id, world, state.type, TeamColor(state.team))
+                .first;
         image->second.SetPose(world, state.transform);
     }
 
@@ -255,7 +257,8 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     }
     if (context.network.IsConnected() &&
         context.input.WasPressed(svanes::Key::P)) {
-        const SpawnOrder order{.position = {position.x, position.y}};
+        const SpawnOrder order{.position = {position.x, position.y},
+                               .type = UnitType::Infantry};
         context.network.Send(order.Encode());
     }
     if (context.network.IsConnected() && selected_unit &&

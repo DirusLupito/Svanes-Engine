@@ -1,10 +1,12 @@
 #pragma once
 
 #include "terrain.hpp"
+#include "unit.hpp"
 
 #include <svanes/entity.hpp>
 #include <svanes/geometry/primitive_geometry.hpp>
 #include <svanes/network/network_message.hpp>
+#include <svanes/render/basic_render_types.hpp>
 #include <svanes/timeline_system.hpp>
 #include <svanes/vector2d.hpp>
 
@@ -15,6 +17,15 @@
 #include <vector>
 
 namespace marching_orders {
+
+/**
+ * Provides the color that represents a team on the map.
+ *
+ * @param team The team's ID in the match.
+ *
+ * @return The team's color.
+ */
+svanes::Color TeamColor(std::uint32_t team);
 
 /**
  * Identifies the order carried by a client request.
@@ -62,11 +73,13 @@ struct MoveOrder {
  *
  * FIELDS:
  * - position is the requested spawn point in world coordinates.
+ * - type identifies the kind of unit to spawn.
  * - Encode() builds the request sent to the server.
  * - Decode() reads a spawn request received from a client.
  */
 struct SpawnOrder {
     svanes::Vector2D position;
+    UnitType type;
 
     /**
      * Encodes the spawn order for delivery to the server.
@@ -83,7 +96,8 @@ struct SpawnOrder {
      * @return The order with its requested world position.
      *
      * @throws std::invalid_argument if the message is malformed, contains
-     * another order type, or specifies a nonfinite position.
+     * another order type, or specifies an unknown unit type or nonfinite
+     * position.
      */
     static SpawnOrder Decode(const svanes::NetworkMessage &message);
 };
@@ -94,10 +108,12 @@ struct SpawnOrder {
  * FIELDS:
  * - transform gives the unit's world position and heading.
  * - team identifies the team that owns the unit.
+ * - type identifies the kind of unit at this position.
  */
 struct UnitState {
     svanes::Transform transform;
     std::uint32_t team;
+    UnitType type;
 };
 
 /**
@@ -177,17 +193,17 @@ public:
     /**
      * Adds a unit to the server simulation.
      *
-     * @param position Initial world position on land.
-     * @param speed Base travel speed in world units per second.
+     * @param position Initial world position of the unit.
+     * @param type The kind of unit to spawn.
      * @param team The team that owns the unit.
      *
      * @return The server entity ID used to address the unit in orders.
      *
-     * @throws std::invalid_argument if the position is outside the map, on
-     * water, or nonfinite, or if the speed is nonfinite or nonpositive.
+     * @throws std::invalid_argument if the unit type is unknown or the
+     * position is nonfinite, outside the map, or on impassable terrain.
      * @throws std::logic_error if called on a client scenario.
      */
-    svanes::Entity SpawnUnit(svanes::Vector2D position, float speed,
+    svanes::Entity SpawnUnit(svanes::Vector2D position, UnitType type,
                              std::uint32_t team = 0);
 
     /**
@@ -207,7 +223,7 @@ public:
      * @return True if the unit exists and received the order.
      *
      * @throws std::invalid_argument if the unit exists and the destination
-     * is nonfinite, outside the map, or on water.
+     * is nonfinite, outside the map, or on terrain the unit cannot enter.
      * @throws std::logic_error if called on a client scenario.
      */
     bool MoveUnit(const MoveOrder &order);

@@ -5,6 +5,7 @@ add_library(svanes_marching_orders_common STATIC
     terrain.hpp
     unit.cpp
     unit.hpp
+    units/infantry.hpp
     utils/influence_map.cpp
     utils/influence_map.hpp
 )
@@ -18,6 +19,7 @@ add_executable(svanes_game_marching_orders
     client/terrain_image.hpp
     client/unit_image.cpp
     client/unit_image.hpp
+    units/infantry.cpp
 )
 target_link_libraries(svanes_game_marching_orders PRIVATE svanes_marching_orders_common)
 svanes_game_package(svanes_game_marching_orders marchingOrders marchingOrders marchingOrders)

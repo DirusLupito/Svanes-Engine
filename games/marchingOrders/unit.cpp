@@ -1,5 +1,6 @@
 #include "unit.hpp"
 #include "terrain.hpp"
+#include "units/infantry.hpp"
 
 #include <svanes/geometry/geometry.hpp>
 #include <svanes/kinematic_system.hpp>
@@ -14,8 +15,24 @@
 
 namespace marching_orders {
 
-// Uphill slowdown factor per meter of rise per world unit traveled.
-constexpr float kMovementUphillPenalty = 0.005F;
+/**
+ * Provides the gameplay rules for a unit type.
+ *
+ * @param type The kind of unit to look up.
+ *
+ * @return The rules for the requested type.
+ *
+ * @throws std::invalid_argument if the type is unknown.
+ */
+static const UnitRules &RulesFor(UnitType type) {
+    switch (type) {
+    case UnitType::Infantry:
+        return InfantryRules;
+    case UnitType::Count:
+        break;
+    }
+    throw std::invalid_argument("Unknown unit type.");
+}
 
 // Maximum distance in world units between checks for water along a step.
 constexpr float kTerrainMovementStep = 0.5F;
@@ -44,35 +61,20 @@ static std::optional<TerrainCell> CellAt(const Terrain &terrain,
                        static_cast<std::int32_t>(std::floor(y))};
 }
 
-/**
- * Helper for checking that terrain cells are traversable.
- *
- * @param terrain The map containing both cells.
- * @param from The cell the unit would leave.
- * @param to The cell the unit would enter.
- *
- * @return True if both cells are land.
- *
- * @throws std::out_of_range if a queried cell lies outside the map.
- */
-static bool CanTraverse(const Terrain &terrain, TerrainCell from,
-                        TerrainCell to) {
-    return !terrain.IsWaterAt(from.first, from.second) &&
-           !terrain.IsWaterAt(to.first, to.second);
+bool Unit::CanOccupy(std::int32_t column, std::int32_t row) const {
+    return rules.can_cross_water || !terrain.IsWaterAt(column, row);
 }
 
 Unit::Unit(svanes::Registry &world, const Terrain &terrain,
-           svanes::Vector2D position, float speed, std::uint32_t team)
-    : terrain(terrain), previous_position(position),
-      speed(svanes::PerSecondToPerTic(speed)), team(team) {
-    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-        !std::isfinite(speed) || speed <= 0.0F) {
-        throw std::invalid_argument(
-            "Unit requires a finite position and positive speed.");
+           svanes::Vector2D position, UnitType type, std::uint32_t team)
+    : terrain(terrain), previous_position(position), type(type),
+      rules(RulesFor(type)), team(team) {
+    if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
+        throw std::invalid_argument("Unit requires a finite position.");
     }
     const auto cell = CellAt(terrain, position);
-    if (!cell || terrain.IsWaterAt(cell->first, cell->second)) {
-        throw std::invalid_argument("Unit must spawn on land within the map.");
+    if (!cell || !CanOccupy(cell->first, cell->second)) {
+        throw std::invalid_argument("Unit cannot spawn on this terrain.");
     }
     entity = world.CreateEntity();
     world.AddComponent<svanes::Transform>(
@@ -83,9 +85,9 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
     const auto cell = CellAt(terrain, position);
-    if (!cell || terrain.IsWaterAt(cell->first, cell->second)) {
+    if (!cell || !CanOccupy(cell->first, cell->second)) {
         throw std::invalid_argument(
-            "Unit destination must be on land within the map.");
+            "Unit cannot enter the requested destination.");
     }
     destination = position;
     UpdateVelocity(world);
@@ -135,7 +137,7 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
         next.second += direction.y > 0.0F ? 1 : -1;
     }
 
-    float movement_speed = speed;
+    float movement_speed = svanes::PerSecondToPerTic(rules.base_speed);
 
     // Calculate the move speed penalty.
     if (std::min(next_x, next_y) < distance && next.first >= 0 &&
@@ -148,7 +150,7 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
             std::hypot(next.first - cell.first, next.second - cell.second);
 
         // Reduce speed according to the uphill slope between the two cells.
-        movement_speed /= 1.0F + kMovementUphillPenalty * rise / spacing;
+        movement_speed /= 1.0F + rules.uphill_penalty * rise / spacing;
     }
     transform.rotation = std::atan2(offset.y, offset.x);
     motion.velocity_x = direction.x * movement_speed;
@@ -174,7 +176,7 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
     // Validate the transform update by checking each tile along the step.
     auto previous = CellAt(terrain, previous_position);
     bool traversable = previous && CellAt(terrain, position) &&
-                       !terrain.IsWaterAt(previous->first, previous->second);
+                       CanOccupy(previous->first, previous->second);
     const auto movement = position - previous_position;
 
     // Sample the whole segment so a long step cannot skip a strip of water.
@@ -188,20 +190,16 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
         const auto cell =
             CellAt(terrain, previous_position +
                                 movement * (static_cast<float>(step) / steps));
-        if (!cell || !CanTraverse(terrain, *previous, *cell)) {
+        if (!cell || !CanOccupy(cell->first, cell->second)) {
             traversable = false;
             break;
         }
 
-        // At a corner, both routes through the side cells must be dry.
+        // At a corner, both routes through the side cells must be traversable.
         if (cell->first != previous->first &&
             cell->second != previous->second) {
-            const TerrainCell horizontal{cell->first, previous->second};
-            const TerrainCell vertical{previous->first, cell->second};
-            if (!CanTraverse(terrain, *previous, horizontal) ||
-                !CanTraverse(terrain, *previous, vertical) ||
-                !CanTraverse(terrain, horizontal, *cell) ||
-                !CanTraverse(terrain, vertical, *cell)) {
+            if (!CanOccupy(cell->first, previous->second) ||
+                !CanOccupy(previous->first, cell->second)) {
                 traversable = false;
                 break;
             }
@@ -227,5 +225,9 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
 
 svanes::Entity Unit::GetEntity() const { return entity; }
 
+UnitType Unit::GetType() const { return type; }
+
+const UnitRules &Unit::GetRules() const { return rules; }
+
 std::uint32_t Unit::GetTeam() const { return team; }
-}
+} // namespace marching_orders

@@ -1,16 +1,34 @@
 #pragma once
 
+#include "../unit.hpp"
+
 #include <svanes/entity.hpp>
-#include <svanes/render/basic_render_types.hpp>
+#include <svanes/render/render_system.hpp>
 #include <svanes/vector2d.hpp>
+
+#include <vector>
 
 namespace svanes {
 class Registry;
-class TextureManager;
 struct Transform;
 } // namespace svanes
 
 namespace marching_orders {
+
+/**
+ * Describes a unit's symbol on the map.
+ *
+ * FIELDS:
+ * - bounds is the clickable rectangle centered on the unit, in world units.
+ * - heading_offset is the rotation in radians from the unit's heading to
+ *   the symbol's orientation.
+ * - layers contains the shapes in drawing order, from back to front.
+ */
+struct UnitVisual {
+    svanes::Rectangle2D bounds;
+    float heading_offset;
+    std::vector<svanes::SolidShape> layers;
+};
 
 /**
  * Represents a unit on the client's map.
@@ -18,26 +36,20 @@ namespace marching_orders {
 class UnitImage {
 public:
     /**
-     * Loads the texture used by a unit image.
+     * Creates the unit's map symbol in the client's world.
      *
-     * @param assets The client's texture manager.
-     * @return The texture to use when creating unit images.
-     * @throws std::runtime_error if the texture cannot be loaded.
-     */
-    static svanes::TextureHandle LoadTexture(svanes::TextureManager &assets);
-
-    /**
-     * Creates the unit's sprite in the client's world.
+     * @param world The registry that holds the symbol.
+     * @param type The kind of unit shown on the map.
+     * @param color The team's color inside the symbol.
      *
-     * @param world The registry that holds the sprite.
-     * @param texture The texture used to draw the unit.
+     * @throws std::invalid_argument if the type is unknown.
      */
-    UnitImage(svanes::Registry &world, svanes::TextureHandle texture);
+    UnitImage(svanes::Registry &world, UnitType type, svanes::Color color);
 
     /**
      * Positions the image according to the unit's pose.
      *
-     * @param world The registry containing the sprite.
+     * @param world The registry containing the symbol.
      * @param pose The unit's position and heading in world coordinates.
      */
     void SetPose(svanes::Registry &world, const svanes::Transform &pose);
@@ -45,7 +57,7 @@ public:
     /**
      * Tests whether a point falls on the displayed unit.
      *
-     * @param world The registry containing the sprite.
+     * @param world The registry containing the symbol.
      * @param position The point in world coordinates.
      * @return True if the point lies inside or on the edge of the icon.
      */
@@ -53,15 +65,21 @@ public:
                   svanes::Vector2D position) const;
 
     /**
-     * Identifies the sprite in the client's world.
+     * Removes the unit's symbol from the map.
      *
-     * @return The local entity representing the unit image.
+     * @param world The registry containing the symbol.
      */
-    svanes::Entity GetEntity() const;
+    void Remove(svanes::Registry &world) const;
 
 private:
-    // The local entity that draws this unit.
-    svanes::Entity entity;
+    // The symbol's clickable rectangle in local coordinates.
+    svanes::Rectangle2D bounds;
+
+    // The symbol's rotation relative to the unit's heading, in radians.
+    float heading_offset;
+
+    // The entities that draw the symbol's layers.
+    std::vector<svanes::Entity> parts;
 };
 
 } // namespace marching_orders

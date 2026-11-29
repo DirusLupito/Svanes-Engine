@@ -1,51 +1,71 @@
 #include "unit_image.hpp"
+#include "../units/infantry.hpp"
 
-#include <svanes/asset_path.hpp>
 #include <svanes/registry.hpp>
-#include <svanes/render/render_system.hpp>
-#include <svanes/render/texture_manager.hpp>
 
 #include <cmath>
-#include <numbers>
+#include <cstdint>
+#include <stdexcept>
+#include <utility>
 
 namespace marching_orders {
 
-// Size of a unit icon on the map, in world units.
-constexpr svanes::Rectangle2D kUnitIconGeometry{.width = 17.5F,
-                                                .height = 8.75F};
-
-// Rotation from the unit's heading to the icon's long edge, in radians.
-constexpr float kUnitIconRotationOffset = std::numbers::pi_v<float> / 2.0F;
-
-svanes::TextureHandle UnitImage::LoadTexture(svanes::TextureManager &assets) {
-    return assets.LoadTexture(
-        svanes::AssetPath("assets/marchingOrders/sprites/infantry_01.png"));
+/**
+ * Builds the visual for the requested unit type.
+ *
+ * @param type The kind of unit to display.
+ * @param color The owning team's color.
+ *
+ * @return The shapes and selection bounds for the unit.
+ *
+ * @throws std::invalid_argument if the type is unknown.
+ */
+static UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
+    switch (type) {
+    case UnitType::Infantry:
+        return CreateInfantryVisual(color);
+    case UnitType::Count:
+        break;
+    }
+    throw std::invalid_argument("Unknown unit type.");
 }
 
-UnitImage::UnitImage(svanes::Registry &world, svanes::TextureHandle texture)
-    : entity(world.CreateEntity()) {
+UnitImage::UnitImage(svanes::Registry &world, UnitType type,
+                     svanes::Color color) {
+    auto visual = CreateUnitVisual(type, color);
+    bounds = visual.bounds;
+    heading_offset = visual.heading_offset;
+    parts.reserve(visual.layers.size());
+
+    // The terrain and control overlay occupy the first two layers.
+    std::int32_t z_order = 2;
     try {
-        world.AddComponent<svanes::Sprite>(
-            entity,
-            svanes::Sprite{.texture = texture, .geometry = kUnitIconGeometry});
-        world.AddComponent<svanes::ZOrder>(entity, svanes::ZOrder{2});
-        world.AddComponent<svanes::Transform>(entity);
+        for (auto &layer : visual.layers) {
+            const auto entity = world.CreateEntity();
+            parts.push_back(entity);
+            world.AddComponent<svanes::Transform>(entity);
+            world.AddComponent<svanes::SolidShape>(entity, std::move(layer));
+            world.AddComponent<svanes::ZOrder>(entity,
+                                               svanes::ZOrder{z_order++});
+        }
     } catch (...) {
-        world.DestroyEntity(entity);
+        Remove(world);
         throw;
     }
 }
 
 void UnitImage::SetPose(svanes::Registry &world,
                         const svanes::Transform &pose) {
-    auto &display = world.GetComponent<svanes::Transform>(entity);
-    display = pose;
-    display.rotation += kUnitIconRotationOffset;
+    auto display = pose;
+    display.rotation += heading_offset;
+    for (const auto entity : parts) {
+        world.GetComponent<svanes::Transform>(entity) = display;
+    }
 }
 
 bool UnitImage::Contains(const svanes::Registry &world,
                          svanes::Vector2D position) const {
-    const auto &pose = world.GetComponent<svanes::Transform>(entity);
+    const auto &pose = world.GetComponent<svanes::Transform>(parts.front());
     const float dx = position.x - pose.x;
     const float dy = position.y - pose.y;
     const float cosine = std::cos(pose.rotation);
@@ -55,10 +75,14 @@ bool UnitImage::Contains(const svanes::Registry &world,
     // the width and height of the original rectangle.
     const float local_x = dx * cosine + dy * sine;
     const float local_y = -dx * sine + dy * cosine;
-    return std::abs(local_x) <= kUnitIconGeometry.width * 0.5F &&
-           std::abs(local_y) <= kUnitIconGeometry.height * 0.5F;
+    return std::abs(local_x) <= bounds.width * 0.5F &&
+           std::abs(local_y) <= bounds.height * 0.5F;
 }
 
-svanes::Entity UnitImage::GetEntity() const { return entity; }
+void UnitImage::Remove(svanes::Registry &world) const {
+    for (const auto entity : parts) {
+        world.DestroyEntity(entity);
+    }
+}
 
 } // namespace marching_orders

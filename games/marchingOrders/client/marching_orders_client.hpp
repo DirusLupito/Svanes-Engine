@@ -5,7 +5,6 @@
 
 #include <svanes/entity.hpp>
 #include <svanes/network/clientserver/IClient.hpp>
-#include <svanes/render/basic_render_types.hpp>
 
 #include <cstdint>
 #include <map>
@@ -98,9 +97,6 @@ private:
 
     // Client ID assigned at join. It also identifies the player's team.
     std::uint32_t client_id = 0;
-
-    // Texture used to draw units on the map.
-    svanes::TextureHandle unit_texture{};
 
     // Entity that draws the teams' control overlay on the terrain.
     svanes::Entity control_map_entity{};

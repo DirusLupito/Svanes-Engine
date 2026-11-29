@@ -1,11 +1,9 @@
 #include "scenario.hpp"
 
-#include "unit.hpp"
 #include "utils/influence_map.hpp"
 
 #include <svanes/network/message_serialization.hpp>
 #include <svanes/registry.hpp>
-#include <svanes/render/basic_render_types.hpp>
 
 #include <algorithm>
 #include <array>
@@ -21,12 +19,6 @@ namespace marching_orders {
 // Side length of a control cell in world units.
 constexpr std::uint32_t kControlCellSize = 10;
 
-// Influence added at the center of a control stamp.
-constexpr float kControlStampValue = 1.0F;
-
-// Radius in world units over which a stamp adds influence.
-constexpr float kControlStampRadius = 80.0F;
-
 // Extra path cost, in world units, per meter climbed by a control stamp.
 constexpr float kControlUphillPenalty = 0.025F;
 
@@ -39,18 +31,11 @@ constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 // Minimum cell influence for each successive visible control tier.
 constexpr std::array kControlThresholds{0.25F, 1.0F, 3.0F};
 
-// Bytes occupied by one unit's entity ID, position, heading, and team ID.
+// Bytes occupied by one unit's entity ID, position, heading, team ID, and type.
 constexpr std::size_t kUnitRecordBytes =
-    2 * sizeof(std::uint32_t) + 3 * sizeof(float);
+    2 * sizeof(std::uint32_t) + 3 * sizeof(float) + sizeof(UnitType);
 
-/**
- * Assigns each team a color for its territorial control.
- *
- * @param team The team's ID in the match.
- *
- * @return The color used wherever that team contributes influence.
- */
-static svanes::Color TeamColor(std::uint32_t team) {
+svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
         return {255, 0, 0};
     }
@@ -241,11 +226,29 @@ MoveOrder MoveOrder::Decode(const svanes::NetworkMessage &message) {
     return order;
 }
 
+/**
+ * Reads the unit type carried by a spawn order or snapshot.
+ *
+ * @param reader The reader positioned at the unit type.
+ *
+ * @return The type identified by the next byte.
+ *
+ * @throws std::invalid_argument if the type is missing or unknown.
+ */
+static UnitType ReadUnitType(svanes::MessageReader &reader) {
+    const auto type = static_cast<UnitType>(reader.ReadUint8());
+    if (type >= UnitType::Count) {
+        throw std::invalid_argument("Unknown unit type.");
+    }
+    return type;
+}
+
 svanes::NetworkMessage SpawnOrder::Encode() const {
     svanes::MessageWriter writer;
     writer.WriteUint8(static_cast<std::uint8_t>(OrderType::Spawn));
     writer.WriteFloat32(position.x);
     writer.WriteFloat32(position.y);
+    writer.WriteUint8(static_cast<std::uint8_t>(type));
     return writer.Finish();
 }
 
@@ -255,7 +258,8 @@ SpawnOrder SpawnOrder::Decode(const svanes::NetworkMessage &message) {
         throw std::invalid_argument("Expected a unit spawn request.");
     }
     const SpawnOrder order{
-        .position = {reader.ReadFloat32(), reader.ReadFloat32()}};
+        .position = {reader.ReadFloat32(), reader.ReadFloat32()},
+        .type = ReadUnitType(reader)};
     if (reader.Remaining() != 0 || !std::isfinite(order.position.x) ||
         !std::isfinite(order.position.y)) {
         throw std::invalid_argument("Invalid unit spawn request.");
@@ -307,19 +311,20 @@ const std::map<svanes::Entity, UnitState> &Scenario::GetUnits() const {
 
 const ControlGrid &Scenario::GetControl() const { return control; }
 
-svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, float speed,
+svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
                                    std::uint32_t team) {
     auto &server = GetSimulation();
     auto &world = server.world;
-    server.teams.try_emplace(team, team, control);
-    Unit unit(world, terrain, position, speed, team);
+    Unit unit(world, terrain, position, type, team);
     const auto id = unit.GetEntity();
     try {
-        world.AddComponent<Unit>(id, std::move(unit));
+        server.teams.try_emplace(team, team, control);
+        const auto &model = world.AddComponent<Unit>(id, std::move(unit));
         units.emplace(
             id,
             UnitState{.transform = world.GetComponent<svanes::Transform>(id),
-                      .team = team});
+                      .team = model.GetTeam(),
+                      .type = model.GetType()});
     } catch (...) {
         world.DestroyEntity(id);
         throw;
@@ -360,16 +365,18 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
 
     // Stamp from the accepted position after resolving each unit's movement.
     for (auto &[id, state] : units) {
-        server.world.GetComponent<Unit>(id).PhysicsUpdate(server.world);
+        auto &unit = server.world.GetComponent<Unit>(id);
+        unit.PhysicsUpdate(server.world);
         state.transform = server.world.GetComponent<svanes::Transform>(id);
         if (stamp) {
+            const auto &rules = unit.GetRules();
             const svanes::Vector2D position{state.transform.x,
                                             state.transform.y};
             server.teams.at(state.team)
                 .influence.Stamp(
-                    position, kControlStampValue, kControlStampRadius,
+                    position, rules.control_strength, rules.control_radius,
                     MakeLandControlDecay(terrain, position, control.origin,
-                                         kControlStampRadius));
+                                         rules.control_radius));
         }
     }
 
@@ -429,6 +436,7 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteFloat32(state.transform.y);
         writer.WriteFloat32(state.transform.rotation);
         writer.WriteUint32(state.team);
+        writer.WriteUint8(static_cast<std::uint8_t>(state.type));
     }
 
     for (const auto tile : control.tiles) {
@@ -461,6 +469,7 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
                                           .y = reader.ReadFloat32(),
                                           .rotation = reader.ReadFloat32()};
         const auto team = reader.ReadUint32();
+        const auto type = ReadUnitType(reader);
         if (!std::isfinite(transform.x) || !std::isfinite(transform.y) ||
             !std::isfinite(transform.rotation)) {
             throw std::invalid_argument(
@@ -468,7 +477,9 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
         }
 
         if (!received
-                 .emplace(id, UnitState{.transform = transform, .team = team})
+                 .emplace(id, UnitState{.transform = transform,
+                                        .team = team,
+                                        .type = type})
                  .second) {
             throw std::invalid_argument(
                 "Scenario snapshot contains a duplicate unit ID.");

@@ -129,4 +129,4 @@ float InfluenceMap::ReadWorld(svanes::Vector2D position) const {
                     static_cast<std::uint32_t>(std::floor(y)));
 }
 
-}
+} // namespace marching_orders

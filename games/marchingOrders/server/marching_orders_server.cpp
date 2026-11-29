@@ -8,9 +8,6 @@
 
 namespace marching_orders {
 
-// Base travel speed of units, in world units per second.
-constexpr float kStartingUnitSpeed = 80.0F;
-
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
     scenario.emplace(Terrain::Get(), context.world);
     std::cout << "Hello, world! marchingOrders server.\n" << std::flush;
@@ -53,8 +50,7 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 const auto order = SpawnOrder::Decode(input.message);
 
                 // The sender's client ID determines which team owns the unit.
-                scenario->SpawnUnit(order.position, kStartingUnitSpeed,
-                                    input.client);
+                scenario->SpawnUnit(order.position, order.type, input.client);
                 break;
             }
             default:
