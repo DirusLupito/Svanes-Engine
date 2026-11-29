@@ -203,6 +203,27 @@ struct Scenario::Simulation {
     svanes::TicCount tics_until_stamp = 0;
 };
 
+svanes::NetworkMessage PursueOrder::Encode() const {
+    svanes::MessageWriter writer;
+    writer.WriteUint8(static_cast<std::uint8_t>(OrderType::Pursue));
+    writer.WriteUint32(unit);
+    writer.WriteUint32(target);
+    return writer.Finish();
+}
+
+PursueOrder PursueOrder::Decode(const svanes::NetworkMessage &message) {
+    svanes::MessageReader reader(message);
+    if (reader.ReadUint8() != static_cast<std::uint8_t>(OrderType::Pursue)) {
+        throw std::invalid_argument("Expected a unit pursuit request.");
+    }
+    const PursueOrder order{.unit = reader.ReadUint32(),
+                            .target = reader.ReadUint32()};
+    if (reader.Remaining() != 0) {
+        throw std::invalid_argument("Invalid unit pursuit request.");
+    }
+    return order;
+}
+
 svanes::NetworkMessage MoveOrder::Encode() const {
     svanes::MessageWriter writer;
     writer.WriteUint8(static_cast<std::uint8_t>(OrderType::Move));
@@ -350,6 +371,15 @@ bool Scenario::MoveUnit(const MoveOrder &order) {
 
     world.GetComponent<Unit>(order.unit)
         .SetDestination(world, order.destination);
+    return true;
+}
+
+bool Scenario::PursueUnit(const PursueOrder &order) {
+    auto &world = GetSimulation().world;
+    if (!units.contains(order.unit)) {
+        return false;
+    }
+    world.GetComponent<Unit>(order.unit).SetPursuit(world, order.target);
     return true;
 }
 

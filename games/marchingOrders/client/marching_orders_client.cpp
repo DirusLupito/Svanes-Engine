@@ -270,9 +270,25 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     }
     if (context.network.IsConnected() && selected_unit &&
         context.input.WasMouseButtonPressed(svanes::MouseButton::Right)) {
-        const MoveOrder order{.unit = *selected_unit,
-                              .destination = {position.x, position.y}};
-        context.network.Send(order.Encode());
+        std::optional<svanes::Entity> target;
+        for (const auto &[id, image] : unit_images) {
+            if (units.at(id).team != client_id &&
+                image.Contains(context.world, {position.x, position.y})) {
+                target = id;
+                break;
+            }
+        }
+        if (target) {
+            if (units.at(*selected_unit).type == UnitType::Infantry) {
+                const PursueOrder order{.unit = *selected_unit,
+                                        .target = *target};
+                context.network.Send(order.Encode());
+            }
+        } else {
+            const MoveOrder order{.unit = *selected_unit,
+                                  .destination = {position.x, position.y}};
+            context.network.Send(order.Encode());
+        }
     }
     if (context.input.WasPressed(svanes::Key::Escape)) {
         quit = true;

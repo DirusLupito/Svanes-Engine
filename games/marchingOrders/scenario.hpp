@@ -34,7 +34,7 @@ svanes::Color TeamColor(std::uint32_t team);
  * - Move directs an existing unit to a destination.
  * - Spawn requests a new unit at a position on the map.
  */
-enum class OrderType : std::uint8_t { Move, Spawn };
+enum class OrderType : std::uint8_t { Move, Spawn, Pursue };
 
 /**
  * Directs a unit to a position on the map.
@@ -100,6 +100,14 @@ struct SpawnOrder {
      * position.
      */
     static SpawnOrder Decode(const svanes::NetworkMessage &message);
+};
+
+struct PursueOrder {
+    svanes::Entity unit;
+    svanes::Entity target;
+
+    svanes::NetworkMessage Encode() const;
+    static PursueOrder Decode(const svanes::NetworkMessage &message);
 };
 
 /**
@@ -231,6 +239,8 @@ public:
      * @throws std::logic_error if called on a client scenario.
      */
     bool MoveUnit(const MoveOrder &order);
+
+    bool PursueUnit(const PursueOrder &order);
 
     /**
      * Resolves unit movement and updates territorial control after physics.

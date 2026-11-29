@@ -105,6 +105,8 @@ public:
      */
     void SetDestination(svanes::Registry &world, svanes::Vector2D position);
 
+    void SetPursuit(svanes::Registry &world, svanes::Entity target);
+
     /**
      * Handler for updating a unit's state each physics step.
      *

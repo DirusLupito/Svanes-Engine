@@ -46,6 +46,21 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 }
                 break;
             }
+            case OrderType::Pursue: {
+                const auto order = PursueOrder::Decode(input.message);
+                const auto &units = scenario->GetUnits();
+                const auto unit = units.find(order.unit);
+                if (unit != units.end() && unit->second.team != input.client) {
+                    throw std::invalid_argument(
+                        "Unit does not belong to this client's team.");
+                }
+                if (!scenario->PursueUnit(order)) {
+                    std::cerr << "Client " << input.client
+                              << " ordered an unknown unit " << order.unit
+                              << ".\n";
+                }
+                break;
+            }
             case OrderType::Spawn: {
                 const auto order = SpawnOrder::Decode(input.message);
 
