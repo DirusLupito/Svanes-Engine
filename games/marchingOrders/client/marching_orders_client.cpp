@@ -213,6 +213,9 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
                 .try_emplace(id, world, state.type, TeamColor(state.team))
                 .first;
         image->second.SetPose(world, state.transform);
+        image->second.SetBars(
+            world, state.current_health / RulesFor(state.type).max_health,
+            state.morale / 100.0F);
     }
 
     auto &overlay = world.GetComponent<svanes::TileMap>(control_map_entity);

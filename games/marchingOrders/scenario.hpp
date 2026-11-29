@@ -109,11 +109,15 @@ struct SpawnOrder {
  * - transform gives the unit's world position and heading.
  * - team identifies the team that owns the unit.
  * - type identifies the kind of unit at this position.
+ * - current_health represents the units current hp points
+ * - morale represents the units current morale score
  */
 struct UnitState {
     svanes::Transform transform;
     std::uint32_t team;
     UnitType type;
+    float current_health;
+    float morale;
 };
 
 /**

@@ -7,6 +7,7 @@
 
 #include <svanes/registry.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -20,6 +21,10 @@ constexpr svanes::Rectangle2D kUnitInterior{.width = 10.0F, .height = 5.0F};
 
 // The width of the frame's black border, in world units.
 constexpr float kUnitBorder = 1.0F;
+
+constexpr float kBarHeight = 1.0F;
+constexpr float kBarGap = 0.5F;
+constexpr std::int32_t kBarZOrder = 10;
 
 UnitVisual CreateUnitFrame(svanes::Color color) {
     constexpr svanes::Rectangle2D frame{
@@ -73,7 +78,7 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
     auto visual = CreateUnitVisual(type, color);
     bounds = visual.bounds;
     heading_offset = visual.heading_offset;
-    parts.reserve(visual.layers.size());
+    parts.reserve(visual.layers.size() + 4);
 
     // The terrain and control overlay occupy the first two layers.
     std::int32_t z_order = 2;
@@ -85,6 +90,26 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
             world.AddComponent<svanes::SolidShape>(entity, std::move(layer));
             world.AddComponent<svanes::ZOrder>(entity,
                                                svanes::ZOrder{z_order++});
+        }
+        const std::array<svanes::Color, 2> colors{svanes::Color{0, 255, 0},
+                                                  svanes::Color{80, 170, 255}};
+        for (std::size_t index = 0; index < bars.size(); ++index) {
+            for (std::uint32_t layer = 0; layer < 2; ++layer) {
+                const auto entity = world.CreateEntity();
+                parts.push_back(entity);
+                world.AddComponent<svanes::Transform>(entity);
+                world.AddComponent<svanes::SolidShape>(
+                    entity,
+                    svanes::SolidShape{
+                        .color = layer == 0 ? svanes::Color{32, 32, 32}
+                                            : colors[index],
+                        .geometry = svanes::Rectangle2D{.width = bounds.width,
+                                                        .height = kBarHeight}});
+                world.AddComponent<svanes::ZOrder>(
+                    entity, svanes::ZOrder{kBarZOrder +
+                                           static_cast<std::int32_t>(layer)});
+                (layer == 0 ? bar_backgrounds : bars)[index] = entity;
+            }
         }
     } catch (...) {
         Remove(world);
@@ -98,6 +123,34 @@ void UnitImage::SetPose(svanes::Registry &world,
     display.rotation += heading_offset;
     for (const auto entity : parts) {
         world.GetComponent<svanes::Transform>(entity) = display;
+    }
+    const float half_height =
+        (std::abs(std::sin(display.rotation)) * bounds.width +
+         std::abs(std::cos(display.rotation)) * bounds.height) *
+        0.5F;
+    const float bottom_y = pose.y - half_height - kBarGap - kBarHeight * 0.5F;
+    for (std::size_t index = 0; index < bars.size(); ++index) {
+        const svanes::Transform bar_pose{
+            .x = pose.x,
+            .y = bottom_y - static_cast<float>(bars.size() - 1 - index) *
+                                (kBarHeight + kBarGap)};
+        world.GetComponent<svanes::Transform>(bar_backgrounds[index]) =
+            bar_pose;
+        world.GetComponent<svanes::Transform>(bars[index]) = bar_pose;
+    }
+}
+
+void UnitImage::SetBars(svanes::Registry &world, float health_fraction,
+                        float morale_fraction) {
+    const std::array fractions{health_fraction, morale_fraction};
+    for (std::size_t index = 0; index < bars.size(); ++index) {
+        const float fraction = std::clamp(fractions[index], 0.0F, 1.0F);
+        const float width = bounds.width * (fraction > 0.0F ? fraction : 1.0F);
+        auto &shape = world.GetComponent<svanes::SolidShape>(bars[index]);
+        shape.color.alpha = fraction > 0.0F ? 255 : 0;
+        shape.geometry = svanes::Rectangle2D{.x = (width - bounds.width) * 0.5F,
+                                             .width = width,
+                                             .height = kBarHeight};
     }
 }
 

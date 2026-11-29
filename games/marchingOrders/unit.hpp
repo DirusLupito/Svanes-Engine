@@ -58,7 +58,13 @@ struct UnitRules {
     bool can_cross_water = false;
     float control_strength = 1.0F;
     float control_radius = 80.0F;
+    float max_health = 100.0F;
+    float attack_range = 20.0F;
+    float attack_damage = 10.0F;
+    float attack_speed = 1.0F;
 };
+
+const UnitRules &RulesFor(UnitType type);
 
 /**
  * Represents a single unit on the map. The unit class provides base
@@ -126,6 +132,20 @@ public:
     const UnitRules &GetRules() const;
 
     /**
+     * Returns this unit's current hp points.
+     * 
+     * @return This unit's current hp points
+     */
+    float GetCurrentHealth() const;
+
+    /**
+     * Returns this unit's current morale score
+     * 
+     * @return This unit's current morale score 
+     */
+    float GetMorale() const;
+
+    /**
      * Returns the ID of the team that this unit belongs to.
      *
      * @return This unit's team ID.
@@ -172,6 +192,8 @@ private:
 
     // The ID of the team that this unit belongs to.
     std::uint32_t team;
+    float current_health;
+    float morale = 80.0F;
 };
 
 } // namespace marching_orders

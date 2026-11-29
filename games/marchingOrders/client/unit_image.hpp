@@ -6,6 +6,7 @@
 #include <svanes/render/render_system.hpp>
 #include <svanes/vector2d.hpp>
 
+#include <array>
 #include <vector>
 
 namespace svanes {
@@ -71,6 +72,16 @@ public:
     void SetPose(svanes::Registry &world, const svanes::Transform &pose);
 
     /**
+     * Updates unit health and morale bars according to the unit's current state.
+     * 
+     * @param world The registry containing the unit
+     * @param health_fraction The unit's current health / maximum health
+     * @param morale_fraction The unit's current morale / maximum morale
+     */
+    void SetBars(svanes::Registry &world, float health_fraction,
+                 float morale_fraction);
+
+    /**
      * Tests whether a point falls on the displayed unit.
      *
      * @param world The registry containing the symbol.
@@ -96,6 +107,10 @@ private:
 
     // The entities that draw the symbol's layers.
     std::vector<svanes::Entity> parts;
+    // Background for health bars, show empty space in bar
+    std::array<svanes::Entity, 2> bar_backgrounds{};
+    // The bars representing current health and morale
+    std::array<svanes::Entity, 2> bars{};
 };
 
 } // namespace marching_orders

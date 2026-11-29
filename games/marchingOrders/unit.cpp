@@ -28,7 +28,7 @@ namespace marching_orders {
  *
  * @throws std::invalid_argument if the type is unknown.
  */
-static const UnitRules &RulesFor(UnitType type) {
+const UnitRules &RulesFor(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
         return InfantryRules;
@@ -80,7 +80,7 @@ bool Unit::CanOccupy(std::int32_t column, std::int32_t row) const {
 Unit::Unit(svanes::Registry &world, const Terrain &terrain,
            svanes::Vector2D position, UnitType type, std::uint32_t team)
     : terrain(terrain), previous_position(position), type(type),
-      rules(RulesFor(type)), team(team) {
+      rules(RulesFor(type)), team(team), current_health(rules.max_health) {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
         throw std::invalid_argument("Unit requires a finite position.");
     }
@@ -240,6 +240,10 @@ svanes::Entity Unit::GetEntity() const { return entity; }
 UnitType Unit::GetType() const { return type; }
 
 const UnitRules &Unit::GetRules() const { return rules; }
+
+float Unit::GetCurrentHealth() const { return current_health; }
+
+float Unit::GetMorale() const { return morale; }
 
 std::uint32_t Unit::GetTeam() const { return team; }
 } // namespace marching_orders

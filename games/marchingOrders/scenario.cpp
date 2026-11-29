@@ -33,7 +33,7 @@ constexpr std::array kControlThresholds{0.25F, 1.0F, 3.0F};
 
 // Bytes occupied by one unit's entity ID, position, heading, team ID, and type.
 constexpr std::size_t kUnitRecordBytes =
-    2 * sizeof(std::uint32_t) + 3 * sizeof(float) + sizeof(UnitType);
+    2 * sizeof(std::uint32_t) + 5 * sizeof(float) + sizeof(UnitType);
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -325,7 +325,9 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
             id,
             UnitState{.transform = world.GetComponent<svanes::Transform>(id),
                       .team = model.GetTeam(),
-                      .type = model.GetType()});
+                      .type = model.GetType(),
+                      .current_health = model.GetCurrentHealth(),
+                      .morale = model.GetMorale()});
     } catch (...) {
         world.DestroyEntity(id);
         throw;
@@ -369,6 +371,8 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         auto &unit = server.world.GetComponent<Unit>(id);
         unit.PhysicsUpdate(server.world);
         state.transform = server.world.GetComponent<svanes::Transform>(id);
+        state.current_health = unit.GetCurrentHealth();
+        state.morale = unit.GetMorale();
         if (stamp) {
             const auto &rules = unit.GetRules();
             const svanes::Vector2D position{state.transform.x,
@@ -438,6 +442,8 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteFloat32(state.transform.rotation);
         writer.WriteUint32(state.team);
         writer.WriteUint8(static_cast<std::uint8_t>(state.type));
+        writer.WriteFloat32(state.current_health);
+        writer.WriteFloat32(state.morale);
     }
 
     for (const auto tile : control.tiles) {
@@ -471,16 +477,25 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
                                           .rotation = reader.ReadFloat32()};
         const auto team = reader.ReadUint32();
         const auto type = ReadUnitType(reader);
+        const auto current_health = reader.ReadFloat32();
+        const auto morale = reader.ReadFloat32();
         if (!std::isfinite(transform.x) || !std::isfinite(transform.y) ||
             !std::isfinite(transform.rotation)) {
             throw std::invalid_argument(
                 "Scenario snapshot contains a nonfinite unit transform.");
         }
+        if (!std::isfinite(current_health) || current_health < 0.0F ||
+            !std::isfinite(morale) || morale < 0.0F || morale > 100.0F) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains invalid unit combat stats.");
+        }
 
         if (!received
                  .emplace(id, UnitState{.transform = transform,
                                         .team = team,
-                                        .type = type})
+                                        .type = type,
+                                        .current_health = current_health,
+                                        .morale = morale})
                  .second) {
             throw std::invalid_argument(
                 "Scenario snapshot contains a duplicate unit ID.");
