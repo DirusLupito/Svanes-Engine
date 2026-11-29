@@ -39,6 +39,8 @@ static SDL_BlendMode ToSDLBlendMode(BlendMode mode) {
         return SDL_BLENDMODE_BLEND;
     case BlendMode::Additive:
         return SDL_BLENDMODE_ADD;
+    case BlendMode::Replace:
+        return SDL_BLENDMODE_NONE;
     }
 
     throw std::invalid_argument("Unknown blend mode.");

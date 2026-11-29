@@ -28,10 +28,19 @@ namespace svanes {
  * screen. The alpha component controls how much color is added, but the
  * existing color is not made darker or hidden. This is useful for effects that
  * represent light or energy, such as glows, fire, sparks, laser beams, etc.
+ *
+ * Replace blending writes the source RGBA values directly to the destination.
+ * It does not mix the source with the existing pixel. The source red, green,
+ * blue, and alpha values replace the destination's corresponding channels.
+ * For example, a source alpha of 0 makes the destination pixel fully
+ * transparent, while a source alpha of 128 replaces the destination alpha with
+ * 128 rather than blending with the previous alpha. Use this mode when the
+ * rendered content, including its transparency, should overwrite the destination.
  */
 enum class BlendMode : std::uint8_t {
     Alpha,
     Additive,
+    Replace,
 };
 
 /**
