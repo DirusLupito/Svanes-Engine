@@ -224,6 +224,7 @@ struct Scenario::Simulation {
     svanes::TicCount tics_until_stamp = 0;
     svanes::TicCount territory_elapsed_tics = 0;
     svanes::TicCount tics_until_income = kIncomeInterval;
+    std::vector<std::uint8_t> supplied;
 };
 
 svanes::NetworkMessage PursueOrder::Encode() const {
@@ -338,6 +339,7 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
 Scenario::Scenario(const Terrain &terrain, svanes::Registry &world)
     : Scenario(terrain) {
     simulation = std::make_unique<Simulation>(world);
+    simulation->supplied.resize(territory_owners.size(), 0);
 }
 
 Scenario::~Scenario() {
@@ -397,6 +399,20 @@ Scenario::GetTerritoryOwner(std::uint32_t x, std::uint32_t y) const {
     return territory_owners[static_cast<std::size_t>(y) * control.columns + x];
 }
 
+bool Scenario::IsSupplied(std::uint32_t team, svanes::Vector2D position) const {
+    const auto &server = GetSimulation();
+    const auto cell = terrain.CellAt(position);
+    if (!cell || terrain.IsWaterAt(cell->first, cell->second)) {
+        return false;
+    }
+    const auto x = static_cast<std::uint32_t>(cell->first) / control.cell_size;
+    const auto y = static_cast<std::uint32_t>(cell->second) / control.cell_size;
+    const auto index = static_cast<std::size_t>(y) * control.columns + x;
+    const auto &owner = territory_owners[index];
+    return owner.team == team && !owner.contested &&
+           server.supplied[index] != 0;
+}
+
 bool Scenario::AssignStartingCity(std::uint32_t team) {
     auto &server = GetSimulation();
     const auto city = std::ranges::find_if(
@@ -407,6 +423,7 @@ bool Scenario::AssignStartingCity(std::uint32_t team) {
     city->owner = team;
     server.teams.try_emplace(team, control);
     money.try_emplace(team, 0);
+    UpdateSupply();
     return true;
 }
 
@@ -417,6 +434,7 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
     Unit unit(world, terrain, position, type, team);
     const auto id = unit.GetEntity();
     try {
+        unit.SetSupplied(IsSupplied(team, position));
         server.teams.try_emplace(team, control);
         const auto &model = world.AddComponent<Unit>(id, std::move(unit));
         units.emplace(
@@ -507,10 +525,11 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
             continue;
         }
         unit.PhysicsUpdate(server.world);
+        const auto &pose = server.world.GetComponent<svanes::Transform>(id);
+        const svanes::Vector2D position{pose.x, pose.y};
+        unit.SetSupplied(IsSupplied(state.team, position));
         if (stamp) {
             const auto &rules = unit.GetRules();
-            const auto &pose = server.world.GetComponent<svanes::Transform>(id);
-            const svanes::Vector2D position{pose.x, pose.y};
             server.teams.at(state.team)
                 .influence.Stamp(
                     position, unit.GetStrength(), rules.control_radius,
@@ -547,6 +566,70 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     UpdateTerritory(server.territory_elapsed_tics);
     server.territory_elapsed_tics = 0;
     CaptureCities();
+    UpdateSupply();
+}
+
+void Scenario::UpdateSupply() {
+    auto &server = GetSimulation();
+    auto &supplied = server.supplied;
+    std::fill(supplied.begin(), supplied.end(), 0);
+    std::vector<std::size_t> pending;
+    pending.reserve(supplied.size());
+    const auto position = [&](std::size_t cell) {
+        return svanes::Vector2D{
+            control.origin.x +
+                (cell % control.columns + 0.5F) * control.cell_size,
+            control.origin.y +
+                (cell / control.columns + 0.5F) * control.cell_size};
+    };
+    for (const auto &city : cities) {
+        if (!city.owner) {
+            continue;
+        }
+        const auto cell = (city.position - control.origin) /
+                          static_cast<float>(control.cell_size);
+        const auto x = static_cast<std::uint32_t>(std::floor(cell.x));
+        const auto y = static_cast<std::uint32_t>(std::floor(cell.y));
+        const auto index = static_cast<std::size_t>(y) * control.columns + x;
+        const auto &owner = territory_owners[index];
+        if (supplied[index] || owner.contested || owner.team != city.owner ||
+            !terrain.CanTraverse(city.position, position(index), false)) {
+            continue;
+        }
+        supplied[index] = 1;
+        pending.push_back(index);
+    }
+    for (std::size_t cursor = 0; cursor < pending.size(); ++cursor) {
+        const auto cell = pending[cursor];
+        const auto visit = [&](std::size_t next) {
+            const auto &owner = territory_owners[next];
+            if (supplied[next] || owner.contested ||
+                owner.team != territory_owners[cell].team ||
+                !terrain.CanTraverse(position(cell), position(next), false)) {
+                return;
+            }
+            supplied[next] = 1;
+            pending.push_back(next);
+        };
+        if (cell % control.columns != 0) {
+            visit(cell - 1);
+        }
+        if (cell % control.columns + 1 < control.columns) {
+            visit(cell + 1);
+        }
+        if (cell >= control.columns) {
+            visit(cell - control.columns);
+        }
+        if (cell + control.columns < supplied.size()) {
+            visit(cell + control.columns);
+        }
+    }
+    for (auto &[id, state] : units) {
+        auto &unit = server.world.GetComponent<Unit>(id);
+        const auto &pose = server.world.GetComponent<svanes::Transform>(id);
+        unit.SetSupplied(IsSupplied(state.team, {pose.x, pose.y}));
+        state.morale = unit.GetMorale(server.world);
+    }
 }
 
 void Scenario::CaptureCities() {

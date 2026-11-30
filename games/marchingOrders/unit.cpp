@@ -247,6 +247,8 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
     }
 }
 
+void Unit::SetSupplied(bool value) { supplied = value; }
+
 void Unit::UpdateMorale(svanes::Registry &world) {
     const auto elapsed =
         world.GetComponent<svanes::Timeline>(entity).GetDeltaTics();
@@ -298,8 +300,10 @@ float Unit::GetStrength() const {
 float Unit::GetCurrentHealth() const { return current_health; }
 
 float Unit::GetMorale(const svanes::Registry &world) const {
-    return std::clamp(morale + CommanderMoraleBonus(world, *this), 0.0F,
-                      100.0F);
+    const float supply_penalty = supplied ? 0.0F : 10.0F;
+    return std::clamp(morale + CommanderMoraleBonus(world, *this) -
+                          supply_penalty,
+                      0.0F, 100.0F);
 }
 
 std::uint32_t Unit::GetTeam() const { return team; }

@@ -257,6 +257,8 @@ public:
     TerritoryOwnership GetTerritoryOwner(std::uint32_t x,
                                          std::uint32_t y) const;
 
+    bool IsSupplied(std::uint32_t team, svanes::Vector2D position) const;
+
     /**
      * Gives a team the first unclaimed city and starts tracking the team's
      * territorial control and money.
@@ -365,6 +367,7 @@ private:
 
     const Simulation &GetSimulation() const;
     void UpdateTerritory(svanes::TicCount elapsed_tics);
+    void UpdateSupply();
 
     /**
      * Gives each city to the team that owns the territory cell under it. A

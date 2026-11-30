@@ -167,6 +167,7 @@ public:
     void UpdateCombat(svanes::Registry &world);
 
     void UpdateMorale(svanes::Registry &world);
+    void SetSupplied(bool value);
 
     /**
      * Returns the entity representing this unit.
@@ -287,6 +288,7 @@ private:
     // Current morale on a scale from 0 to 100.
     float morale = 80.0F;
     bool in_combat = false;
+    bool supplied = false;
     svanes::TicCount morale_recovery_tics = 0;
 };
 
