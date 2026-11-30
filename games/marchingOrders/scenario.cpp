@@ -29,7 +29,7 @@ constexpr float kControlHalfLifeSeconds = 0.75F;
 constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 
 // Minimum cell influence for each successive visible control tier.
-constexpr std::array kControlThresholds{0.25F, 1.0F, 3.0F};
+constexpr std::array kControlThresholds{0.25F, 0.625F, 1.25F, 2.25F, 4.0F};
 
 // Bytes occupied by one unit's record.
 constexpr std::size_t kUnitRecordBytes =
@@ -395,6 +395,11 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     const bool stamp = delta_tics >= server.tics_until_stamp;
     server.tics_until_stamp =
         stamp ? kControlStampInterval : server.tics_until_stamp - delta_tics;
+    if (stamp) {
+        for (auto &[team, state] : server.teams) {
+            state.influence.Clear();
+        }
+    }
 
     // Stamp from the accepted position after resolving each unit's movement.
     for (auto &[id, state] : units) {
@@ -409,7 +414,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
             const svanes::Vector2D position{pose.x, pose.y};
             server.teams.at(state.team)
                 .influence.Stamp(
-                    position, rules.control_strength, rules.control_radius,
+                    position, unit.GetStrength(), rules.control_radius,
                     MakeLandControlDecay(terrain, position, control.origin,
                                          rules.control_radius));
         }
@@ -434,6 +439,10 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         state.current_health = unit.GetCurrentHealth();
         state.morale = unit.GetMorale();
         ++it;
+    }
+
+    if (!stamp) {
+        return;
     }
 
     // Each team's share of the influence determines the cell's color.

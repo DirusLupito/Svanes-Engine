@@ -168,7 +168,8 @@ struct UnitState {
  */
 struct ControlGrid {
     static constexpr std::uint32_t kColorLevels = 16;
-    static constexpr std::array<std::uint8_t, 3> kOpacities{24, 48, 72};
+    static constexpr std::array<std::uint8_t, 5> kOpacities{32, 72, 120, 176,
+                                                            224};
     static constexpr std::uint32_t kTileCount =
         kColorLevels * kColorLevels * kColorLevels * kOpacities.size();
 

@@ -249,6 +249,12 @@ UnitType Unit::GetType() const { return type; }
 
 const UnitRules &Unit::GetRules() const { return rules; }
 
+float Unit::GetStrength() const {
+    const float health_fraction =
+        std::clamp(current_health / rules.max_health, 0.0F, 1.0F);
+    return rules.control_strength * (0.4F + 0.6F * health_fraction);
+}
+
 float Unit::GetCurrentHealth() const { return current_health; }
 
 float Unit::GetMorale() const { return morale; }

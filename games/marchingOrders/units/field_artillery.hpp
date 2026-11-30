@@ -11,7 +11,7 @@ namespace marching_orders {
 struct UnitVisual;
 
 // Movement and territorial control rules for field artillery.
-inline constexpr UnitRules FieldArtilleryRules{};
+inline constexpr UnitRules FieldArtilleryRules{.control_strength = 0.75F};
 
 /**
  * Creates the field artillery symbol for the client's map.

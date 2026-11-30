@@ -13,6 +13,7 @@ struct UnitVisual;
 // Unit rules for mechanized infantry.
 inline constexpr UnitRules MechanizedInfantryRules{.base_speed = 200.0F,
                                                    .uphill_penalty = 0.03F,
+                                                   .control_strength = 1.5F,
                                                    .max_health = 110.0F,
                                                    .attack_damage = 11.0F};
 

@@ -187,6 +187,13 @@ public:
     const UnitRules &GetRules() const;
 
     /**
+     * Calculates and returns a value representing how strong this unit is.
+     * 
+     * @return This unit's strength value
+     */
+    float GetStrength() const;
+
+    /**
      * Returns this unit's current hp points.
      *
      * @return This unit's current hp points

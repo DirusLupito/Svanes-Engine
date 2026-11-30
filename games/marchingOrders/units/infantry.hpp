@@ -12,7 +12,7 @@ namespace marching_orders {
 struct UnitVisual;
 
 // Movement and territorial control rules for infantry.
-inline constexpr UnitRules InfantryRules{};
+inline constexpr UnitRules InfantryRules{.control_strength = 1.0F};
 
 /**
  * Builds the cross shared by infantry symbols.

@@ -13,6 +13,7 @@ struct UnitVisual;
 // Unit rules for reconnaissance.
 inline constexpr UnitRules ReconRules{.base_speed = 120.0F,
                                       .uphill_penalty = 0.001F,
+                                      .control_strength = 0.5F,
                                       .sight_radius =
                                           2.0F * UnitRules{}.sight_radius,
                                       .max_health = 70.0F,
