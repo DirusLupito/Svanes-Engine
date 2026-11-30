@@ -118,7 +118,7 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
     selection_colors.reserve(visual.layers.size());
 
     // Unit symbols draw above the terrain, control overlay, and fog.
-    std::int32_t z_order = 3;
+    std::int32_t z_order = 4;
     try {
         for (auto &layer : visual.layers) {
             const auto entity = world.CreateEntity();

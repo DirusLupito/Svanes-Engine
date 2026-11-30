@@ -60,7 +60,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
         svanes::ClipRect{.area = {.width = static_cast<float>(image.width),
                                   .height = static_cast<float>(image.height)}});
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
-                                               svanes::ZOrder{2});
+                                               svanes::ZOrder{3});
 
     selection.Initialize(context.world);
 
