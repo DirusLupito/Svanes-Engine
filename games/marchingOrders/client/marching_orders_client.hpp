@@ -89,6 +89,13 @@ private:
 
     void UpdateTerritoryView(svanes::Registry &world);
 
+    /**
+     * Colors each city marker for its current owner.
+     *
+     * @param world The registry containing the city markers.
+     */
+    void UpdateCityView(svanes::Registry &world);
+
     // Match state received from the server.
     Scenario scenario{Terrain::Get()};
 
@@ -106,6 +113,8 @@ private:
 
     std::map<std::uint32_t, svanes::Entity> territory_lines;
     std::vector<Scenario::TerritoryOwnership> rendered_territory;
+
+    std::vector<svanes::Entity> city_fills;
 
     // Entity that darkens the map between neighboring visibility samples.
     svanes::Entity fog_map_entity{};

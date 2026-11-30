@@ -169,6 +169,18 @@ struct ControlGrid {
 };
 
 /**
+ * Describes a city on the map.
+ *
+ * FIELDS:
+ * - position is the city's location in world coordinates.
+ * - owner is the team that holds the city, or empty while it is unclaimed.
+ */
+struct City {
+    svanes::Vector2D position;
+    std::optional<std::uint32_t> owner;
+};
+
+/**
  * Holds the state of a Marching Orders match.
  */
 class Scenario {
@@ -177,6 +189,9 @@ public:
      * Creates a client view ready to receive the match state.
      *
      * @param terrain The map used throughout the match.
+     *
+     * @throws std::runtime_error if a city is placed on water.
+     * @throws std::out_of_range if a city is placed outside the map.
      */
     explicit Scenario(const Terrain &terrain);
 
@@ -214,6 +229,13 @@ public:
      * @return The control grid for this match.
      */
     const ControlGrid &GetControl() const;
+
+    /**
+     * Provides the cities on the map and their current owners.
+     *
+     * @return The match's cities, in the same order on every peer.
+     */
+    const std::vector<City> &GetCities() const;
 
     struct TerritoryOwnership {
         std::optional<std::uint32_t> team;
@@ -334,6 +356,8 @@ private:
     ControlGrid control;
 
     std::vector<TerritoryOwnership> territory_owners;
+
+    std::vector<City> cities;
 
     // Movement and exact influence state owned by the authoritative peer.
     std::unique_ptr<Simulation> simulation;

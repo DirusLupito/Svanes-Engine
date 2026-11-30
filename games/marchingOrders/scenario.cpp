@@ -38,6 +38,13 @@ constexpr std::size_t kUnitRecordBytes =
 constexpr std::size_t kTerritoryRecordBytes =
     2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
+constexpr std::size_t kCityRecordBytes =
+    sizeof(std::uint8_t) + sizeof(std::uint32_t);
+
+constexpr std::array<svanes::Vector2D, 3> kCityPositions{
+    svanes::Vector2D{-289.5F, -269.5F}, svanes::Vector2D{-209.5F, 220.5F},
+    svanes::Vector2D{120.5F, 360.5F}};
+
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
         return {255, 0, 0};
@@ -304,6 +311,15 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
     control.origin = {-0.5F * terrain.Width(), -0.5F * terrain.Height()};
     territory_owners.resize(static_cast<std::size_t>(control.columns) *
                             control.rows);
+
+    for (const auto &position : kCityPositions) {
+        const auto cell = position - control.origin;
+        if (terrain.IsWaterAt(static_cast<std::int32_t>(std::floor(cell.x)),
+                              static_cast<std::int32_t>(std::floor(cell.y)))) {
+            throw std::runtime_error("City is placed on water.");
+        }
+        cities.push_back({.position = position, .owner = std::nullopt});
+    }
 }
 
 Scenario::Scenario(const Terrain &terrain, svanes::Registry &world)
@@ -343,6 +359,8 @@ const std::map<svanes::Entity, UnitState> &Scenario::GetUnits() const {
 }
 
 const ControlGrid &Scenario::GetControl() const { return control; }
+
+const std::vector<City> &Scenario::GetCities() const { return cities; }
 
 const std::vector<Scenario::TerritoryOwnership> &
 Scenario::GetTerritoryOwners() const {
@@ -540,6 +558,11 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteUint32(ownership.team.value_or(0));
         writer.WriteBool(ownership.contested);
     }
+
+    for (const auto &city : cities) {
+        writer.WriteBool(city.owner.has_value());
+        writer.WriteUint32(city.owner.value_or(0));
+    }
     return writer.Finish();
 }
 
@@ -551,7 +574,8 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
 
     svanes::MessageReader reader(message);
     const auto count = reader.ReadUint32();
-    const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes;
+    const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes +
+                            cities.size() * kCityRecordBytes;
     if (reader.Remaining() < grid_bytes ||
         reader.Remaining() - grid_bytes !=
             static_cast<std::uint64_t>(count) * kUnitRecordBytes) {
@@ -608,6 +632,18 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
              .contested = contested});
     }
 
+    std::vector<City> received_cities = cities;
+    for (auto &city : received_cities) {
+        const bool has_owner = reader.ReadBool();
+        const auto team = reader.ReadUint32();
+        if (!has_owner && team != 0) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains invalid city ownership.");
+        }
+        city.owner = has_owner ? std::optional{team} : std::nullopt;
+    }
+
+    cities.swap(received_cities);
     territory_owners.swap(owners);
     units.swap(received);
 }

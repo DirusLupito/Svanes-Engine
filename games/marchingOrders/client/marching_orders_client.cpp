@@ -36,6 +36,41 @@ constexpr double kWheelZoomFactor = 1.1;
 
 constexpr float kTerritoryBorderWidth = 1.0F;
 
+constexpr float kCitySize = 8.0F;
+
+constexpr float kCityFrameWidth = 1.5F;
+
+constexpr svanes::Color kUnclaimedCityColor{160, 160, 160};
+constexpr svanes::Color kCityFrameColor{20, 20, 20};
+
+constexpr svanes::ZOrder kCityZOrder{2};
+
+/**
+ * Builds the frame drawn around a city marker's fill.
+ *
+ * @param center The city's position in world coordinates.
+ *
+ * @return Four bars that surround the fill without overlapping it.
+ */
+static svanes::CompositeShape2D CreateCityFrame(svanes::Vector2D center) {
+    const float reach = 0.5F * (kCitySize + kCityFrameWidth);
+    const float span = kCitySize + 2.0F * kCityFrameWidth;
+    svanes::CompositeShape2D frame;
+    for (const float side : {-reach, reach}) {
+        frame.parts.push_back(
+            {.shape = svanes::Rectangle2D{.x = center.x + side,
+                                          .y = center.y,
+                                          .width = kCityFrameWidth,
+                                          .height = span}});
+        frame.parts.push_back(
+            {.shape = svanes::Rectangle2D{.x = center.x,
+                                          .y = center.y + side,
+                                          .width = span,
+                                          .height = kCityFrameWidth}});
+    }
+    return frame;
+}
+
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     const svanes::ImageData image = LoadTerrainImage(scenario.GetTerrain());
     const auto terrain = context.world.CreateEntity();
@@ -61,6 +96,28 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
                                   .height = static_cast<float>(image.height)}});
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
+
+    for (const auto &city : scenario.GetCities()) {
+        const auto frame = context.world.CreateEntity();
+        context.world.AddComponent<svanes::Transform>(frame);
+        context.world.AddComponent<svanes::SolidShape>(
+            frame,
+            svanes::SolidShape{.color = kCityFrameColor,
+                               .geometry = CreateCityFrame(city.position)});
+        context.world.AddComponent<svanes::ZOrder>(frame, kCityZOrder);
+
+        const auto fill = context.world.CreateEntity();
+        context.world.AddComponent<svanes::Transform>(fill);
+        context.world.AddComponent<svanes::SolidShape>(
+            fill, svanes::SolidShape{
+                      .color = kUnclaimedCityColor,
+                      .geometry = svanes::Rectangle2D{.x = city.position.x,
+                                                      .y = city.position.y,
+                                                      .width = kCitySize,
+                                                      .height = kCitySize}});
+        context.world.AddComponent<svanes::ZOrder>(fill, kCityZOrder);
+        city_fills.push_back(fill);
+    }
 
     selection.Initialize(context.world);
 
@@ -187,6 +244,16 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     }
 
     UpdateTerritoryView(world);
+    UpdateCityView(world);
+}
+
+void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
+    const auto &cities = scenario.GetCities();
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        const auto &owner = cities[index].owner;
+        world.GetComponent<svanes::SolidShape>(city_fills[index]).color =
+            owner ? TeamColor(*owner) : kUnclaimedCityColor;
+    }
 }
 
 void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
