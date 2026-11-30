@@ -2,15 +2,9 @@
 #include "terrain.hpp"
 
 #include <algorithm>
-#include <array>
 #include <stdexcept>
 
 namespace marching_orders {
-
-// Starting city positions in world coordinates, in snapshot order.
-constexpr std::array<svanes::Vector2D, 4> kCityPositions{
-    svanes::Vector2D{-289.5F, -269.5F}, svanes::Vector2D{-209.5F, 220.5F},
-    svanes::Vector2D{120.5F, 360.5F}, svanes::Vector2D{-31.5F, -90.5F}};
 
 void City::Capture(std::optional<std::uint32_t> team) {
     if (team) {
@@ -19,17 +13,32 @@ void City::Capture(std::optional<std::uint32_t> team) {
 }
 
 std::vector<City> CreateStartingCities(const Terrain &terrain) {
-    std::vector<City> cities;
-    cities.reserve(kCityPositions.size());
-    for (const auto &position : kCityPositions) {
-        const auto cell = terrain.CellAt(position);
+    // Starting cities and their fixed building sites, in snapshot order.
+    std::vector<City> cities{
+        {.position = {-289.5F, -269.5F},
+         .buildings = {{BuildingType::Barracks, {-18.0F, -7.0F}},
+                       {BuildingType::Factory, {18.0F, -7.0F}}}},
+        {.position = {-209.5F, 220.5F},
+         .buildings = {{BuildingType::Barracks, {-15.0F, 10.0F}}}},
+        {.position = {120.5F, 360.5F},
+         .buildings = {{BuildingType::Factory, {15.0F, 10.0F}}}},
+        {.position = {-31.5F, -90.5F}, .buildings = {}}};
+    for (const auto &city : cities) {
+        const auto cell = terrain.CellAt(city.position);
         if (!cell) {
             throw std::out_of_range("City is placed outside the map.");
         }
         if (terrain.IsWaterAt(cell->first, cell->second)) {
             throw std::runtime_error("City is placed on water.");
         }
-        cities.push_back({.position = position, .owner = std::nullopt});
+        for (const auto &building : city.buildings) {
+            const auto building_cell =
+                terrain.CellAt(building.WorldPosition(city.position));
+            if (!building_cell || terrain.IsWaterAt(building_cell->first,
+                                                    building_cell->second)) {
+                throw std::runtime_error("Building must be placed on land.");
+            }
+        }
     }
     return cities;
 }

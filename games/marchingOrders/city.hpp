@@ -1,5 +1,7 @@
 #pragma once
 
+#include "building.hpp"
+
 #include <svanes/vector2d.hpp>
 
 #include <cstdint>
@@ -25,7 +27,9 @@ inline constexpr float kCitySightRadius = 40.0F;
  *
  * FIELDS:
  * - position is the city's location in world coordinates.
- * - owner is the team that holds the city, or empty while it is unclaimed.
+ * - owner is the team that holds the city and its buildings, or empty while
+ *   they are unclaimed.
+ * - buildings lists the static building sites associated with the city.
  * - Capture() transfers ownership when one team controls its location.
  */
 struct City {
@@ -38,7 +42,8 @@ struct City {
     void Capture(std::optional<std::uint32_t> team);
 
     svanes::Vector2D position;
-    std::optional<std::uint32_t> owner;
+    std::optional<std::uint32_t> owner = std::nullopt;
+    std::vector<Building> buildings;
 };
 
 /**
@@ -48,7 +53,8 @@ struct City {
  * @return Unclaimed cities in the same order on every peer.
  *
  * @throws std::out_of_range if a city is placed outside the map.
- * @throws std::runtime_error if a city is placed on water.
+ * @throws std::runtime_error if a city is placed on water or a building is
+ * placed outside the map or on water.
  */
 std::vector<City> CreateStartingCities(const Terrain &terrain);
 

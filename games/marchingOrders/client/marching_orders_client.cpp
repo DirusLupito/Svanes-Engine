@@ -71,16 +71,22 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
         fog_map_entity,
         svanes::ClipRect{.area = {.width = static_cast<float>(image.width),
                                   .height = static_cast<float>(image.height)}});
-    // Fog covers territory and city footprints. Overview markers and visible
-    // unit symbols draw above it.
+    // Fog covers territory and city footprints. Map markers and visible unit
+    // symbols draw above it.
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
 
     const auto &cities = scenario.GetCities();
     city_images.reserve(cities.size());
+    building_images.reserve(cities.size());
     for (const auto &city : cities) {
         city_images.emplace_back(context.world, context.assets, map,
                                  city.position);
+        auto &images = building_images.emplace_back();
+        images.reserve(city.buildings.size());
+        for (const auto &building : city.buildings) {
+            images.emplace_back(context.world, building, city.position);
+        }
     }
 
     money_label = context.world.CreateEntity();
@@ -231,6 +237,7 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     }
 
     UpdateCityView(world);
+    UpdateBuildingView(world);
     UpdateMoneyView(world);
 }
 
@@ -248,6 +255,15 @@ void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
     const auto &cities = scenario.GetCities();
     for (std::size_t index = 0; index < cities.size(); ++index) {
         city_images[index].SetOwner(world, cities[index].owner);
+    }
+}
+
+void MarchingOrdersClient::UpdateBuildingView(svanes::Registry &world) {
+    const auto &cities = scenario.GetCities();
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        for (const auto &building : building_images[index]) {
+            building.SetOwner(world, cities[index].owner);
+        }
     }
 }
 

@@ -1,4 +1,6 @@
 add_library(svanes_marching_orders_common STATIC
+    building.cpp
+    building.hpp
     city.cpp
     city.hpp
     economy_system.cpp
@@ -27,6 +29,12 @@ add_library(svanes_marching_orders_common STATIC
 target_link_libraries(svanes_marching_orders_common PUBLIC Svanes::Engine)
 
 add_executable(svanes_game_marching_orders
+    buildings/barracks.cpp
+    buildings/barracks.hpp
+    buildings/factory.cpp
+    buildings/factory.hpp
+    client/building_image.cpp
+    client/building_image.hpp
     client/city_image.cpp
     client/city_image.hpp
     client/client_main.cpp

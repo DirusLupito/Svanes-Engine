@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../scenario.hpp"
+#include "building_image.hpp"
 #include "city_image.hpp"
 #include "unit_image.hpp"
 #include "unit_selection.hpp"
@@ -108,6 +109,13 @@ private:
     void UpdateCityView(svanes::Registry &world);
 
     /**
+     * Colors building icons for the owners of their associated cities.
+     *
+     * @param world The registry containing the building icons.
+     */
+    void UpdateBuildingView(svanes::Registry &world);
+
+    /**
      * Shows the player's money, or hides it for a team without any.
      *
      * @param world The registry containing the money label.
@@ -143,6 +151,9 @@ private:
 
     // City markers in scenario city order.
     std::vector<CityImage> city_images;
+
+    // Building icons grouped by their associated cities in scenario order.
+    std::vector<std::vector<BuildingImage>> building_images;
 
     // Screen-space label used to display the local team's balance.
     svanes::Entity money_label{};
