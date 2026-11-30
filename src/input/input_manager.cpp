@@ -94,6 +94,10 @@ Vector2D InputManager::MouseDeltaThisFrame() const {
     return mouse_delta_this_frame;
 }
 
+Vector2D InputManager::MouseWheelThisFrame() const {
+    return mouse_wheel_this_frame;
+}
+
 void InputManager::HandleKeyInput(const KeyInputEvent &event) {
     const auto index = static_cast<std::size_t>(event.key);
     current.at(index) = event.down;
@@ -109,6 +113,10 @@ void InputManager::HandleMouseButtonInput(const MouseButtonInputEvent &event) {
 void InputManager::HandleMouseMotionInput(const MouseMotionInputEvent &event) {
     mouse_position = event.position;
     mouse_delta_this_frame += event.delta;
+}
+
+void InputManager::HandleMouseWheelInput(const MouseWheelInputEvent &event) {
+    mouse_wheel_this_frame += event.delta;
 }
 
 } // namespace svanes

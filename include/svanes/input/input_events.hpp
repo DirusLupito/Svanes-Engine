@@ -81,4 +81,24 @@ public:
     Vector2D delta;
 };
 
+/**
+ * Represents the scroll accumulated along both mouse wheel axes.
+ */
+class MouseWheelInputEvent final : public EventOf<MouseWheelInputEvent> {
+public:
+    // The unique name identifying mouse wheel input events.
+    static constexpr std::string_view EventName = "svanes.input.mouse_wheel";
+
+    /**
+     * Constructs an event carrying mouse wheel movement.
+     *
+     * @param delta The horizontal and vertical movement in scroll units.
+     */
+    explicit MouseWheelInputEvent(Vector2D delta);
+
+    // Signed horizontal and vertical movement in the platform's scroll
+    // direction.
+    Vector2D delta;
+};
+
 } // namespace svanes

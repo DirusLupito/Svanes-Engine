@@ -13,6 +13,7 @@ namespace svanes {
 class KeyInputEvent;
 class MouseButtonInputEvent;
 class MouseMotionInputEvent;
+class MouseWheelInputEvent;
 
 namespace internal {
 
@@ -22,7 +23,7 @@ class InputManagerInternal;
 
 /**
  * Class that manages input state for keys and mouse buttons,
- * as well as mouse position and movement.
+ * as well as mouse position, movement, and scrolling.
  * Mostly a wrapper around SDL's input handling.
  */
 class InputManager final {
@@ -103,6 +104,13 @@ public:
      */
     Vector2D MouseDeltaThisFrame() const;
 
+    /**
+     * Reports the mouse wheel movement accumulated during this frame.
+     *
+     * @return Signed horizontal and vertical scroll units.
+     */
+    Vector2D MouseWheelThisFrame() const;
+
 private:
     /**
      * Updates the state of the key identified by an input event. Press and
@@ -129,6 +137,13 @@ private:
      * @param event The cursor position and movement to apply.
      */
     void HandleMouseMotionInput(const MouseMotionInputEvent &event);
+
+    /**
+     * Accumulates wheel movement in the current frame.
+     *
+     * @param event The horizontal and vertical movement to add.
+     */
+    void HandleMouseWheelInput(const MouseWheelInputEvent &event);
 
     // Constants for the number of keys and mouse buttons, used to size the
     // arrays.
@@ -168,6 +183,9 @@ private:
     // Mouse movement delta (change in position) for this frame.
     // This should be reset to (0, 0) at the start of each frame.
     Vector2D mouse_delta_this_frame{};
+
+    // Horizontal and vertical wheel movement since the start of this frame.
+    Vector2D mouse_wheel_this_frame{};
 
     // The duration of keyboard history requested by the game.
     TicCount chordWindow = 0;

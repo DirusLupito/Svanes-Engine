@@ -10,4 +10,6 @@ MouseButtonInputEvent::MouseButtonInputEvent(MouseButton button, bool down)
 MouseMotionInputEvent::MouseMotionInputEvent(Vector2D position, Vector2D delta)
     : position(position), delta(delta) {}
 
+MouseWheelInputEvent::MouseWheelInputEvent(Vector2D delta) : delta(delta) {}
+
 } // namespace svanes
