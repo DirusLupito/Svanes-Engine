@@ -91,11 +91,14 @@ private:
     void UpdateScenarioView(svanes::Registry &world);
 
     /**
-     * Rebuilds team boundary outlines when control-cell ownership changes.
+     * Rebuilds boundaries when cell ownership or the width needed to keep
+     * them visible changes.
      *
-     * @param world The registry containing the territory outlines.
+     * @param context The camera and registry containing the territory outlines.
+     * @param received_snapshot Whether this frame applied a scenario snapshot.
      */
-    void UpdateTerritoryView(svanes::Registry &world);
+    void UpdateTerritoryView(const svanes::ClientFrameContext &context,
+                             bool received_snapshot);
 
     /**
      * Colors each city marker for its current owner.
@@ -134,6 +137,9 @@ private:
 
     // Cell ownership used to build the displayed territory outlines.
     std::vector<TerritoryOwnership> rendered_territory;
+
+    // Width of the displayed territory outlines in world units.
+    float rendered_territory_border_width = 0.0F;
 
     // City markers in scenario city order.
     std::vector<CityImage> city_images;

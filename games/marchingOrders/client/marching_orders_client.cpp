@@ -41,6 +41,9 @@ constexpr double kWheelZoomFactor = 1.1;
 // Width of a territory boundary strip in world units.
 constexpr float kTerritoryBorderWidth = 1.0F;
 
+// Minimum width of a territory boundary strip in screen pixels.
+constexpr float kMinimumTerritoryBorderPixels = 1.5F;
+
 // Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
 
@@ -227,7 +230,6 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
             state.morale / 100.0F);
     }
 
-    UpdateTerritoryView(world);
     UpdateCityView(world);
     UpdateMoneyView(world);
 }
@@ -249,18 +251,25 @@ void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
     }
 }
 
-void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
+void MarchingOrdersClient::UpdateTerritoryView(
+    const svanes::ClientFrameContext &context, bool received_snapshot) {
+    const float pixels_per_unit = context.camera.zoom * context.camera.Scale();
+    const float width = std::max(
+        kTerritoryBorderWidth, kMinimumTerritoryBorderPixels / pixels_per_unit);
     const auto &owners = scenario.GetTerritoryOwners();
-    if (owners == rendered_territory) {
+    if (width == rendered_territory_border_width &&
+        (!received_snapshot || owners == rendered_territory)) {
         return;
     }
+    auto &world = context.world;
     const auto &grid = scenario.GetControl();
     const float size = static_cast<float>(grid.cell_size);
 
-    // we inset each strip so its outer edge lies on the cell boundary. Adjacent
-    // teams each draw their own side of a shared boundary.
-
-    const float offset = (size - kTerritoryBorderWidth) * 0.5F;
+    // Inset each strip so neighboring teams can draw their own sides of a
+    // shared boundary. When a cell is smaller than the strip, center the strip
+    // on the cell and keep both dimensions visible in screen pixels.
+    const float offset = std::max(0.0F, (size - width) * 0.5F);
+    const float length = std::max(size, width);
     std::map<std::uint32_t, svanes::CompositeShape2D> outlines;
     for (std::uint32_t y = 0; y < grid.rows; ++y) {
         for (std::uint32_t x = 0; x < grid.columns; ++x) {
@@ -273,33 +282,33 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
             const float center_x = grid.origin.x + (x + 0.5F) * size;
             const float center_y = grid.origin.y + (y + 0.5F) * size;
             if (x == 0 || owners[index - 1].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x - offset,
-                                     .y = center_y,
-                                     .width = kTerritoryBorderWidth,
-                                     .height = size}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x - offset,
+                                                  .y = center_y,
+                                                  .width = width,
+                                                  .height = length}});
             }
             if (x + 1 == grid.columns || owners[index + 1].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x + offset,
-                                     .y = center_y,
-                                     .width = kTerritoryBorderWidth,
-                                     .height = size}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x + offset,
+                                                  .y = center_y,
+                                                  .width = width,
+                                                  .height = length}});
             }
             if (y == 0 || owners[index - grid.columns].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x,
-                                     .y = center_y - offset,
-                                     .width = size,
-                                     .height = kTerritoryBorderWidth}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x,
+                                                  .y = center_y - offset,
+                                                  .width = length,
+                                                  .height = width}});
             }
             if (y + 1 == grid.rows ||
                 owners[index + grid.columns].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x,
-                                     .y = center_y + offset,
-                                     .width = size,
-                                     .height = kTerritoryBorderWidth}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x,
+                                                  .y = center_y + offset,
+                                                  .width = length,
+                                                  .height = width}});
             }
         }
     }
@@ -322,6 +331,7 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
                                              .geometry = std::move(outline)});
     }
     rendered_territory = owners;
+    rendered_territory_border_width = width;
 }
 
 void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
@@ -334,6 +344,7 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         scenario.ApplySnapshot(messages.back());
         UpdateScenarioView(context.world);
     }
+    UpdateTerritoryView(context, !messages.empty());
     if (context.input.WasPressed(svanes::Key::Escape)) {
         quit = true;
     }
