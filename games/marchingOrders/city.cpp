@@ -8,9 +8,9 @@
 namespace marching_orders {
 
 // Starting city positions in world coordinates, in snapshot order.
-constexpr std::array<svanes::Vector2D, 3> kCityPositions{
+constexpr std::array<svanes::Vector2D, 4> kCityPositions{
     svanes::Vector2D{-289.5F, -269.5F}, svanes::Vector2D{-209.5F, 220.5F},
-    svanes::Vector2D{120.5F, 360.5F}};
+    svanes::Vector2D{120.5F, 360.5F}, svanes::Vector2D{-31.5F, -90.5F}};
 
 void City::Capture(std::optional<std::uint32_t> team) {
     if (team) {

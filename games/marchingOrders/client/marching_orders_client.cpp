@@ -45,7 +45,8 @@ constexpr float kTerritoryBorderWidth = 1.0F;
 constexpr float kMoneyLabelMargin = 16.0F;
 
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
-    const svanes::ImageData image = LoadTerrainImage(scenario.GetTerrain());
+    const auto &map = scenario.GetTerrain();
+    const svanes::ImageData image = LoadTerrainImage(map);
     const auto terrain = context.world.CreateEntity();
     context.world.AddComponent<svanes::Transform>(terrain);
     context.world.AddComponent<svanes::Sprite>(
@@ -67,14 +68,16 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
         fog_map_entity,
         svanes::ClipRect{.area = {.width = static_cast<float>(image.width),
                                   .height = static_cast<float>(image.height)}});
-    // Fog covers territory and cities. Visible unit symbols draw above it.
+    // Fog covers territory and city footprints. Overview markers and visible
+    // unit symbols draw above it.
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
 
     const auto &cities = scenario.GetCities();
     city_images.reserve(cities.size());
     for (const auto &city : cities) {
-        city_images.emplace_back(context.world, city.position);
+        city_images.emplace_back(context.world, context.assets, map,
+                                 city.position);
     }
 
     money_label = context.world.CreateEntity();
@@ -323,6 +326,9 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
 
 void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     UpdateCamera(context);
+    for (const auto &city : city_images) {
+        city.UpdateZoom(context.world, context.camera);
+    }
     const auto messages = context.network.PollMessages();
     if (!messages.empty()) {
         scenario.ApplySnapshot(messages.back());
