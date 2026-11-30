@@ -1,5 +1,6 @@
 #include "unit.hpp"
 #include "terrain.hpp"
+#include "terrain_pathfinding.hpp"
 #include "units/armor.hpp"
 #include "units/field_artillery.hpp"
 #include "units/infantry.hpp"
@@ -15,7 +16,6 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
-#include <utility>
 
 namespace marching_orders {
 
@@ -37,37 +37,6 @@ const UnitRules &RulesFor(UnitType type) {
     throw std::invalid_argument("Unknown unit type.");
 }
 
-// Maximum distance in world units between checks for water along a step.
-constexpr float kTerrainMovementStep = 0.5F;
-
-// Column and row of a cell in the terrain grid.
-using TerrainCell = std::pair<std::int32_t, std::int32_t>;
-
-/**
- * Helper that returns the cell at a given world coordinate.
- *
- * @param terrain The map centered at the world origin.
- * @param position The position in world coordinates.
- *
- * @return The cell containing the position, or std::nullopt if the position
- * is nonfinite or outside the map.
- */
-static std::optional<TerrainCell> CellAt(const Terrain &terrain,
-                                         svanes::Vector2D position) {
-    const double x = static_cast<double>(position.x) + terrain.Width() * 0.5;
-    const double y = static_cast<double>(position.y) + terrain.Height() * 0.5;
-    if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0 || y < 0.0 ||
-        x >= terrain.Width() || y >= terrain.Height()) {
-        return std::nullopt;
-    }
-    return TerrainCell{static_cast<std::int32_t>(std::floor(x)),
-                       static_cast<std::int32_t>(std::floor(y))};
-}
-
-bool Unit::CanOccupy(std::int32_t column, std::int32_t row) const {
-    return rules.can_cross_water || !terrain.IsWaterAt(column, row);
-}
-
 Unit::Unit(svanes::Registry &world, const Terrain &terrain,
            svanes::Vector2D position, UnitType type, std::uint32_t team)
     : terrain(terrain), previous_position(position), type(type),
@@ -75,8 +44,7 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
         throw std::invalid_argument("Unit requires a finite position.");
     }
-    const auto cell = CellAt(terrain, position);
-    if (!cell || !CanOccupy(cell->first, cell->second)) {
+    if (!terrain.CanTraverse(position, position, rules.can_cross_water)) {
         throw std::invalid_argument("Unit cannot spawn on this terrain.");
     }
     entity = world.CreateEntity();
@@ -87,7 +55,7 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
 }
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
-    if (!CellAt(terrain, position)) {
+    if (!terrain.CellAt(position)) {
         throw std::invalid_argument(
             "Unit cannot enter the requested destination.");
     }
@@ -97,7 +65,16 @@ void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
     }
     combat_target.reset();
     mode = UnitMode::Moving;
-    destination = position;
+    const auto &pose = world.GetComponent<svanes::Transform>(entity);
+    path.clear();
+    if (!rules.can_cross_water) {
+        path = FindLandPath(terrain, {pose.x, pose.y}, position);
+    }
+
+    // If there's no land route, head toward the point until terrain stops us.
+    if (path.empty()) {
+        path.push_back(position);
+    }
     UpdateVelocity(world);
 }
 
@@ -105,28 +82,26 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
     auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
     motion.velocity_x = 0.0F;
     motion.velocity_y = 0.0F;
-    if (!destination) {
+    auto &transform = world.GetComponent<svanes::Transform>(entity);
+    const svanes::Vector2D position{transform.x, transform.y};
+    while (!path.empty() && path.back().x == position.x &&
+           path.back().y == position.y) {
+        path.pop_back();
+    }
+
+    if (path.empty()) {
         if (mode == UnitMode::Moving) {
             mode = UnitMode::Defending;
         }
         return;
     }
 
-    auto &transform = world.GetComponent<svanes::Transform>(entity);
-    const svanes::Vector2D position{transform.x, transform.y};
-    const auto offset = *destination - position;
+    const auto offset = path.back() - position;
     const float distance = std::hypot(offset.x, offset.y);
-    if (distance == 0.0F) {
-        destination.reset();
-        if (mode == UnitMode::Moving) {
-            mode = UnitMode::Defending;
-        }
-        return;
-    }
 
     // Get the next cell in the direction of movement.
     const auto direction = offset / distance;
-    const auto cell = CellAt(terrain, position).value();
+    const auto cell = terrain.CellAt(position).value();
 
     // The first grid line the unit reaches determines its next cell.
     // Equal distances mean the heading crosses a corner.
@@ -172,67 +147,42 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
 }
 
 void Unit::PhysicsUpdate(svanes::Registry &world) {
-    if (!destination) {
+    if (path.empty()) {
         return;
     }
     auto &transform = world.GetComponent<svanes::Transform>(entity);
     auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
-    const auto offset =
-        *destination - svanes::Vector2D{transform.x, transform.y};
+    const auto waypoint = path.back();
+    const auto offset = waypoint - svanes::Vector2D{transform.x, transform.y};
 
-    // If the target is now behind the unit, physics carried it past the
-    // destination. Check the segment only as far as the target.
+    // If physics carried the unit past the waypoint, stop the step there.
     const bool arrived =
         offset.x * motion.velocity_x + offset.y * motion.velocity_y <= 0.0F;
     const svanes::Vector2D position =
-        arrived ? *destination : svanes::Vector2D{transform.x, transform.y};
+        arrived ? waypoint : svanes::Vector2D{transform.x, transform.y};
 
-    // Validate the transform update by checking each tile along the step.
-    auto previous = CellAt(terrain, previous_position);
-    bool traversable = previous && CellAt(terrain, position) &&
-                       CanOccupy(previous->first, previous->second);
-    const auto movement = position - previous_position;
-
-    // Sample the whole segment so a long step cannot skip a strip of water.
-    const auto steps = traversable
-                           ? std::max(std::uint32_t{1},
-                                      static_cast<std::uint32_t>(std::ceil(
-                                          std::hypot(movement.x, movement.y) /
-                                          kTerrainMovementStep)))
-                           : std::uint32_t{0};
-    for (std::uint32_t step = 1; step <= steps; ++step) {
-        const auto cell =
-            CellAt(terrain, previous_position +
-                                movement * (static_cast<float>(step) / steps));
-        if (!cell || !CanOccupy(cell->first, cell->second)) {
-            traversable = false;
-            break;
-        }
-
-        // At a corner, both routes through the side cells must be traversable.
-        if (cell->first != previous->first &&
-            cell->second != previous->second) {
-            if (!CanOccupy(cell->first, previous->second) ||
-                !CanOccupy(previous->first, cell->second)) {
-                traversable = false;
-                break;
-            }
-        }
-        previous = cell;
-    }
-
-    // If the transform change was not valid, reset to the previous position.
-    if (!traversable) {
+    if (!terrain.CanTraverse(previous_position, position,
+                             rules.can_cross_water)) {
         transform.x = previous_position.x;
         transform.y = previous_position.y;
-        destination.reset();
-        combat_target.reset();
-        mode = UnitMode::Defending;
+
+        // Pursuit follows the live target until terrain blocks the direct
+        // route.
+        if (mode == UnitMode::Pursuing && path.size() == 1) {
+            path = FindLandPath(terrain, previous_position, waypoint);
+        } else {
+            path.clear();
+        }
+
+        if (path.empty()) {
+            combat_target.reset();
+            mode = UnitMode::Defending;
+        }
     } else {
         transform.x = position.x;
         transform.y = position.y;
         if (arrived) {
-            destination.reset();
+            path.pop_back();
         }
     }
     previous_position = {transform.x, transform.y};
@@ -287,7 +237,7 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
 
 void Unit::HandleDeath(svanes::Registry &world) {
     current_health = 0.0F;
-    destination.reset();
+    path.clear();
     combat_target.reset();
     mode = UnitMode::Defending;
     UpdateVelocity(world);

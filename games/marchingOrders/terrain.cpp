@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
@@ -66,6 +67,68 @@ const Terrain &Terrain::Get() {
 std::int32_t Terrain::Width() const { return kTerrainSide; }
 
 std::int32_t Terrain::Height() const { return kTerrainSide; }
+
+std::optional<TerrainCell> Terrain::CellAt(svanes::Vector2D position) const {
+    const double x = static_cast<double>(position.x) + Width() * 0.5;
+    const double y = static_cast<double>(position.y) + Height() * 0.5;
+    if (!std::isfinite(x) || !std::isfinite(y) || x < 0.0 || y < 0.0 ||
+        x >= Width() || y >= Height()) {
+        return std::nullopt;
+    }
+    return TerrainCell{static_cast<std::int32_t>(std::floor(x)),
+                       static_cast<std::int32_t>(std::floor(y))};
+}
+
+bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
+                          bool can_cross_water) const {
+    const auto start = CellAt(from);
+    const auto end = CellAt(to);
+    if (!start || !end) {
+        return false;
+    }
+
+    if (can_cross_water) {
+        return true;
+    }
+
+    auto [column, row] = *start;
+    if (IsWaterAt(column, row) || IsWaterAt(end->first, end->second)) {
+        return false;
+    }
+
+    const double x = static_cast<double>(from.x) + Width() * 0.5;
+    const double y = static_cast<double>(from.y) + Height() * 0.5;
+    const double dx = static_cast<double>(to.x) - from.x;
+    const double dy = static_cast<double>(to.y) - from.y;
+    const std::int32_t step_x = dx > 0.0 ? 1 : -1;
+    const std::int32_t step_y = dy > 0.0 ? 1 : -1;
+    const double infinity = std::numeric_limits<double>::infinity();
+
+    // Compare where the segment crosses each axis's next cell boundary.
+    while (column != end->first || row != end->second) {
+        const double next_x =
+            column == end->first ? infinity : (column + (step_x > 0) - x) / dx;
+        const double next_y =
+            row == end->second ? infinity : (row + (step_y > 0) - y) / dy;
+        if (next_x == next_y && (IsWaterAt(column + step_x, row) ||
+                                 IsWaterAt(column, row + step_y))) {
+            return false;
+        }
+
+        if (next_x <= next_y) {
+            column += step_x;
+        }
+
+        if (next_y <= next_x) {
+            row += step_y;
+        }
+
+        if (IsWaterAt(column, row)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 std::int16_t Terrain::ElevationAt(std::int32_t x, std::int32_t y) const {
     if (x < 0 || x >= Width() || y < 0 || y >= Height()) {

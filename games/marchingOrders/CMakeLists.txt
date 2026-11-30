@@ -3,6 +3,8 @@ add_library(svanes_marching_orders_common STATIC
     scenario.hpp
     terrain.cpp
     terrain.hpp
+    terrain_pathfinding.cpp
+    terrain_pathfinding.hpp
     unit.cpp
     unit.hpp
     units/armor.hpp

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace svanes {
 class Registry;
@@ -128,7 +129,8 @@ public:
 
     /**
      * Issues a move order and clears the unit's current combat target.
-     * The unit stops if the route reaches terrain it cannot enter.
+     * If no traversable path reaches the destination, the unit moves toward
+     * it until blocked.
      *
      * @param world The registry containing the unit's movement components.
      * @param position The destination in world coordinates.
@@ -207,18 +209,6 @@ public:
 
 private:
     /**
-     * Checks whether the unit can occupy a terrain cell.
-     *
-     * @param column The cell's column in the terrain grid.
-     * @param row The cell's row in the terrain grid.
-     *
-     * @return True if the unit can enter the cell.
-     *
-     * @throws std::out_of_range if a queried cell lies outside the map.
-     */
-    bool CanOccupy(std::int32_t column, std::int32_t row) const;
-
-    /**
      * Changes unit move speed based on terrain conditions.
      *
      * @param world The registry containing the unit.
@@ -257,8 +247,8 @@ private:
     // The entity ID for this unit.
     svanes::Entity entity;
 
-    // This unit's destination for movement.
-    std::optional<svanes::Vector2D> destination;
+    // Remaining waypoints in reverse travel order, with the next point last.
+    std::vector<svanes::Vector2D> path;
 
     // The behavior that directs the unit's movement and combat.
     UnitMode mode = UnitMode::Defending;

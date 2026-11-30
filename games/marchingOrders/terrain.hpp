@@ -1,10 +1,17 @@
 #pragma once
 
+#include <svanes/vector2d.hpp>
+
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace marching_orders {
+
+// Zero-based column and row of a cell in the terrain grid.
+using TerrainCell = std::pair<std::int32_t, std::int32_t>;
 
 /**
  * Represents the terrain and general environment of a scenario.
@@ -35,6 +42,29 @@ public:
      * @return The number of rows.
      */
     std::int32_t Height() const;
+
+    /**
+     * Finds the terrain cell containing a world position.
+     *
+     * @param position The position in world coordinates.
+     *
+     * @return The cell, or an empty optional for a position outside the map
+     * or with nonfinite coordinates.
+     */
+    std::optional<TerrainCell> CellAt(svanes::Vector2D position) const;
+
+    /**
+     * Checks whether movement can follow the segment through the terrain.
+     * At a cell corner both neighboring cells must allow passage.
+     *
+     * @param from The start position in world coordinates.
+     * @param to The end position in world coordinates.
+     * @param can_cross_water Whether the moving unit can enter water.
+     *
+     * @return True if both endpoints and the intervening cells allow passage.
+     */
+    bool CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
+                     bool can_cross_water) const;
 
     /**
      * Reads the elevation of a terrain cell.

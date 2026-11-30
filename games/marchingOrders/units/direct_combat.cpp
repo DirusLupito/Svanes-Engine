@@ -22,6 +22,7 @@ void Unit::SetPursuit(svanes::Registry &world, svanes::Entity target) {
     }
     combat_target = target;
     mode = UnitMode::Pursuing;
+    path.clear();
     UpdateDirectCombat(world);
 }
 
@@ -49,7 +50,7 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
             !std::isfinite(distance_to_enemy(*combat_target))) {
             combat_target.reset();
             mode = UnitMode::Defending;
-            destination.reset();
+            path.clear();
             UpdateVelocity(world);
             return;
         }
@@ -59,6 +60,7 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
             pose.rotation = defense_heading;
             combat_target.reset();
         }
+
         if (!combat_target) {
             float nearest = rules.attack_range;
             world.ForEach<Unit>([&](svanes::Entity candidate, const Unit &) {
@@ -77,6 +79,7 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
             }
         }
     }
+
     if (combat_target) {
         const auto &target_pose =
             world.GetComponent<svanes::Transform>(*combat_target);
@@ -85,13 +88,19 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
         if (mode == UnitMode::Pursuing) {
             const float distance = std::hypot(dx, dy);
             if (distance > rules.attack_range) {
-                destination = svanes::Vector2D{target_pose.x, target_pose.y};
+                // Finish the detour's turns before tracking the target
+                // directly.
+                if (path.size() <= 1) {
+                    path.assign(1,
+                                svanes::Vector2D{target_pose.x, target_pose.y});
+                }
             } else {
-                destination.reset();
+                path.clear();
             }
             UpdateVelocity(world);
         }
-        if (dx != 0.0F || dy != 0.0F) {
+        if ((mode != UnitMode::Pursuing || path.empty()) &&
+            (dx != 0.0F || dy != 0.0F)) {
             pose.rotation = std::atan2(dy, dx);
         }
         Attack(world, *combat_target);
