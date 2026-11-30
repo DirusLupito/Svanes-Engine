@@ -110,13 +110,6 @@ private:
     // Magnification relative to the view that fits the whole map.
     double zoom_factor = 1.0;
 
-    // Seconds spent holding zoom in the current direction.
-    double zoom_hold_seconds = 0.0;
-
-    // Direction of zoom. Positive for zooming in, negative for zooming out, and
-    // zero when idle.
-    std::int8_t zoom_direction = 0;
-
     // Set when the client is ready to exit the frame loop.
     bool quit = false;
 };

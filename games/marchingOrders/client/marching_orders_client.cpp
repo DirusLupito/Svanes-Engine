@@ -30,11 +30,8 @@ constexpr double kMinimumZoomFactor = 0.0001;
 // the output window.
 constexpr double kMaximumZoomFactor = 100.0;
 
-// Initial rate of change of log magnification per second of held input.
-constexpr double kInitialZoomRate = 0.5;
-
-// Exponential growth rate per second while a zoom key remains held.
-constexpr double kZoomRateGrowth = 1.0;
+// Magnification multiplier for one positive scroll unit.
+constexpr double kWheelZoomFactor = 1.1;
 
 /**
  * Creates an atlas of color tiles for rendering overlapping control.
@@ -186,28 +183,12 @@ void MarchingOrdersClient::UpdateCamera(
     // anchor.
     PanCamera(context, static_cast<float>(seconds));
 
-    const auto direction =
-        static_cast<std::int8_t>(context.input.IsDown(svanes::Key::Equals) -
-                                 context.input.IsDown(svanes::Key::Minus));
-
-    if (direction != zoom_direction) {
-        zoom_direction = direction;
-        zoom_hold_seconds = 0.0;
-    }
-
-    if (direction == 0 ||
-        (direction > 0 && zoom_factor >= kMaximumZoomFactor) ||
-        (direction < 0 && zoom_factor <= kMinimumZoomFactor)) {
+    const auto wheel_y = context.input.MouseWheelThisFrame().y;
+    if (wheel_y == 0.0F) {
         return;
     }
 
-    // Integrate the accelerating zoom rate over this frame's elapsed time.
-    const double change =
-        kInitialZoomRate * std::exp(kZoomRateGrowth * zoom_hold_seconds) *
-        std::expm1(kZoomRateGrowth * seconds) / kZoomRateGrowth;
-    zoom_hold_seconds += seconds;
-
-    zoom_factor = std::clamp(zoom_factor * std::exp(direction * change),
+    zoom_factor = std::clamp(zoom_factor * std::pow(kWheelZoomFactor, wheel_y),
                              kMinimumZoomFactor, kMaximumZoomFactor);
 
     context.camera.SetZoomAt(static_cast<float>(fit_zoom * zoom_factor),
