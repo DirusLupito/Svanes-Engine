@@ -13,6 +13,8 @@ namespace marching_orders {
 // Fog opacity at a sample that lies outside friendly sight.
 constexpr std::uint8_t kFogOpacity = 144;
 
+constexpr float kCitySightRadius = 40.0F;
+
 // Number of alpha samples along each edge of a fog atlas tile.
 constexpr std::int32_t kFogTilePixels = 16;
 
@@ -84,25 +86,23 @@ static svanes::ImageData MakeFogAtlas() {
 }
 
 /**
- * Marks cells whose centers fall within a unit's sight radius.
+ * Marks cells whose centers fall within a friendly observer's sight radius.
  *
  * @param control The grid that defines cell positions and dimensions.
- * @param observer The living friendly unit that grants sight.
+ * @param center The observer's position in world coordinates.
+ * @param sight_radius The distance the observer can see, in world units.
  * @param visible_cells The row-major visibility values to update.
  */
-static void StampSight(const ControlGrid &control, const UnitState &observer,
+static void StampSight(const ControlGrid &control, svanes::Vector2D center,
+                       float sight_radius,
                        std::span<std::uint8_t> visible_cells) {
     // Express the circle in grid units relative to the first cell center.
     const double cell_size = control.cell_size;
     const double x =
-        (static_cast<double>(observer.transform.x) - control.origin.x) /
-            cell_size -
-        0.5;
+        (static_cast<double>(center.x) - control.origin.x) / cell_size - 0.5;
     const double y =
-        (static_cast<double>(observer.transform.y) - control.origin.y) /
-            cell_size -
-        0.5;
-    const double radius = RulesFor(observer.type).sight_radius / cell_size;
+        (static_cast<double>(center.y) - control.origin.y) / cell_size - 0.5;
+    const double radius = sight_radius / cell_size;
     const auto clamp_index = [](double index, std::uint32_t limit) {
         return static_cast<std::uint32_t>(
             std::clamp(index, 0.0, static_cast<double>(limit)));
@@ -156,7 +156,7 @@ static bool IsUnitVisible(const ControlGrid &control,
 FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,
                     const std::map<svanes::Entity, UnitState> &units,
-                    std::uint32_t team) {
+                    const std::vector<City> &cities, std::uint32_t team) {
     FogOfWarView view;
     view.visible_cells.resize(static_cast<std::size_t>(control.columns) *
                               control.rows);
@@ -164,7 +164,14 @@ ComputeFogOfWarView(const ControlGrid &control,
     // Figure out which cells are visible to us.
     for (const auto &[id, unit] : units) {
         if (unit.team == team && unit.current_health > 0.0F) {
-            StampSight(control, unit, view.visible_cells);
+            StampSight(control, {unit.transform.x, unit.transform.y},
+                       RulesFor(unit.type).sight_radius, view.visible_cells);
+        }
+    }
+    for (const auto &city : cities) {
+        if (city.owner == team) {
+            StampSight(control, city.position, kCitySightRadius,
+                       view.visible_cells);
         }
     }
 

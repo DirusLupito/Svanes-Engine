@@ -17,6 +17,7 @@ namespace marching_orders {
 
 struct ControlGrid;
 struct UnitState;
+struct City;
 
 /**
  * Holds the local team's visibility for one snapshot.
@@ -31,10 +32,11 @@ struct FogOfWarView {
 };
 
 /**
- * Combines the sight circles of a team's living units.
+ * Combines the sight circles of a team's living units and owned cities.
  *
  * @param control The grid that defines cell positions and dimensions.
  * @param units The current unit roster, keyed by entity ID.
+ * @param cities The match's cities and their owners.
  * @param team The local team's ID.
  *
  * @return The cells and enemy units visible to the team.
@@ -42,7 +44,7 @@ struct FogOfWarView {
 FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,
                     const std::map<svanes::Entity, UnitState> &units,
-                    std::uint32_t team);
+                    const std::vector<City> &cities, std::uint32_t team);
 
 /**
  * Creates a fog tile map whose tile corners line up with control cell centers.

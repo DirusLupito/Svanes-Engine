@@ -239,7 +239,8 @@ void MarchingOrdersClient::UpdateCamera(
 void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     const auto &units = scenario.GetUnits();
     const auto &control = scenario.GetControl();
-    const auto fog_view = ComputeFogOfWarView(control, units, client_id);
+    const auto fog_view =
+        ComputeFogOfWarView(control, units, scenario.GetCities(), client_id);
     auto &fog = world.GetComponent<svanes::TileMap>(fog_map_entity);
     UpdateFogTiles(fog, control, fog_view.visible_cells);
 
