@@ -104,9 +104,6 @@ private:
     // Client ID assigned at join. It also identifies the player's team.
     std::uint32_t client_id = 0;
 
-    // Entity that draws the teams' control overlay on the terrain.
-    svanes::Entity control_map_entity{};
-
     std::map<std::uint32_t, svanes::Entity> territory_lines;
     std::vector<Scenario::TerritoryOwnership> rendered_territory;
 

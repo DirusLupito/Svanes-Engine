@@ -28,9 +28,6 @@ constexpr float kControlHalfLifeSeconds = 0.75F;
 // Simulation tics between consecutive control stamps.
 constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 
-// Minimum cell influence for each successive visible control tier.
-constexpr std::array kControlThresholds{0.25F, 0.625F, 1.25F, 2.25F, 4.0F};
-
 constexpr float kTerritoryCaptureRate = 10.0F;
 constexpr float kMaxTerritory = 100.0F;
 
@@ -175,26 +172,22 @@ static auto MakeLandControlDecay(const Terrain &terrain,
  *
  * FIELDS:
  * - influence stores the team's accumulated influence in each control cell.
- * - color is the team's base color on the control overlay.
  * - TeamControl() creates an empty influence map for the team.
  */
 struct TeamControl {
     /**
      * Creates an influence map covering the match's control grid.
      *
-     * @param team The team whose influence is recorded.
      * @param control The grid that supplies the map's dimensions and origin.
      */
-    TeamControl(std::uint32_t team, const ControlGrid &control)
+    explicit TeamControl(const ControlGrid &control)
         : influence(control.columns, control.rows, control.cell_size,
                     control.origin),
           territory(control.columns, control.rows, control.cell_size,
-                    control.origin),
-          color(TeamColor(team)) {}
+                    control.origin) {}
 
     InfluenceMap influence;
     InfluenceMap territory;
-    svanes::Color color;
 };
 
 /**
@@ -309,9 +302,8 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
     control.rows = cells_along(terrain.Height());
     control.cell_size = kControlCellSize;
     control.origin = {-0.5F * terrain.Width(), -0.5F * terrain.Height()};
-    control.tiles.resize(static_cast<std::size_t>(control.columns) *
-                         control.rows);
-    territory_owners.resize(control.tiles.size());
+    territory_owners.resize(static_cast<std::size_t>(control.columns) *
+                            control.rows);
 }
 
 Scenario::Scenario(const Terrain &terrain, svanes::Registry &world)
@@ -377,7 +369,7 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
     Unit unit(world, terrain, position, type, team);
     const auto id = unit.GetEntity();
     try {
-        server.teams.try_emplace(team, team, control);
+        server.teams.try_emplace(team, control);
         const auto &model = world.AddComponent<Unit>(id, std::move(unit));
         units.emplace(
             id,
@@ -484,48 +476,6 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     }
     UpdateTerritory(server.territory_elapsed_tics);
     server.territory_elapsed_tics = 0;
-
-    // Each team's share of the influence determines the cell's color.
-    // The total influence determines how opaque that color appears.
-    for (std::uint32_t y = 0; y < control.rows; ++y) {
-        for (std::uint32_t x = 0; x < control.columns; ++x) {
-            double value = 0.0;
-            double red = 0.0;
-            double green = 0.0;
-            double blue = 0.0;
-            for (const auto &[team, state] : server.teams) {
-                const float contribution = state.influence.ReadCell(x, y);
-                value += contribution;
-                red += contribution * state.color.red;
-                green += contribution * state.color.green;
-                blue += contribution * state.color.blue;
-            }
-            const auto tier =
-                std::ranges::upper_bound(kControlThresholds, value) -
-                kControlThresholds.begin();
-            auto &tile =
-                control
-                    .tiles[static_cast<std::size_t>(y) * control.columns + x];
-            tile = 0;
-            if (tier == 0) {
-                continue;
-            }
-            const auto channel = [value](double weighted) {
-                return static_cast<std::uint32_t>(
-                    std::lround(weighted / value *
-                                (ControlGrid::kColorLevels - 1) / 255.0));
-            };
-            const auto color =
-                (channel(red) * ControlGrid::kColorLevels + channel(green)) *
-                    ControlGrid::kColorLevels +
-                channel(blue);
-
-            // Each atlas color has one tile per opacity. The first visible
-            // tier is one, since the tile map reserves ID zero for empty cells.
-            tile = static_cast<std::uint16_t>(
-                color * ControlGrid::kOpacities.size() + tier);
-        }
-    }
 }
 
 void Scenario::UpdateTerritory(svanes::TicCount elapsed_tics) {
@@ -584,9 +534,6 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteFloat32(state.morale);
     }
 
-    for (const auto tile : control.tiles) {
-        writer.WriteUint16(tile);
-    }
     for (const auto &ownership : territory_owners) {
         writer.WriteBool(ownership.team.has_value());
         writer.WriteUint32(ownership.team.value_or(0));
@@ -603,8 +550,7 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
 
     svanes::MessageReader reader(message);
     const auto count = reader.ReadUint32();
-    const auto grid_bytes =
-        control.tiles.size() * (sizeof(std::uint16_t) + kTerritoryRecordBytes);
+    const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes;
     if (reader.Remaining() < grid_bytes ||
         reader.Remaining() - grid_bytes !=
             static_cast<std::uint64_t>(count) * kUnitRecordBytes) {
@@ -646,17 +592,6 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
         }
     }
 
-    std::vector<std::uint16_t> tiles;
-    tiles.reserve(control.tiles.size());
-    for (std::size_t index = 0; index < control.tiles.size(); ++index) {
-        const auto tile = reader.ReadUint16();
-        if (tile > ControlGrid::kTileCount) {
-            throw std::invalid_argument(
-                "Scenario snapshot contains an invalid control tile.");
-        }
-        tiles.push_back(tile);
-    }
-
     std::vector<TerritoryOwnership> owners;
     owners.reserve(territory_owners.size());
     for (std::size_t index = 0; index < territory_owners.size(); ++index) {
@@ -672,7 +607,6 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
              .contested = contested});
     }
 
-    control.tiles.swap(tiles);
     territory_owners.swap(owners);
     units.swap(received);
 }

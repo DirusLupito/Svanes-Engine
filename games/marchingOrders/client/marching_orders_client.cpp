@@ -36,35 +36,6 @@ constexpr double kWheelZoomFactor = 1.1;
 
 constexpr float kTerritoryBorderWidth = 1.0F;
 
-/**
- * Creates an atlas of color tiles for rendering overlapping control.
- * Each color and opacity combination has an associated tile ID.
- *
- * @return An RGBA image with one pixel per visible tile, in tile ID order.
- */
-static svanes::ImageData MakeControlAtlas() {
-    constexpr auto levels = ControlGrid::kColorLevels;
-    const auto &opacities = ControlGrid::kOpacities;
-    svanes::ImageData atlas{
-        .width = static_cast<std::int32_t>(levels * levels),
-        .height = static_cast<std::int32_t>(levels * opacities.size())};
-    atlas.rgba_pixels.reserve(ControlGrid::kTileCount * 4);
-    // Scenario assigns consecutive IDs to the opacities of each RGB color.
-    for (std::uint32_t red = 0; red < levels; ++red) {
-        for (std::uint32_t green = 0; green < levels; ++green) {
-            for (std::uint32_t blue = 0; blue < levels; ++blue) {
-                for (const auto alpha : opacities) {
-                    atlas.rgba_pixels.push_back(red * 255 / (levels - 1));
-                    atlas.rgba_pixels.push_back(green * 255 / (levels - 1));
-                    atlas.rgba_pixels.push_back(blue * 255 / (levels - 1));
-                    atlas.rgba_pixels.push_back(alpha);
-                }
-            }
-        }
-    }
-    return atlas;
-}
-
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     const svanes::ImageData image = LoadTerrainImage(scenario.GetTerrain());
     const auto terrain = context.world.CreateEntity();
@@ -74,26 +45,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
                      .texture = context.assets.CreateTexture(image),
                      .geometry = {.width = static_cast<float>(image.width),
                                   .height = static_cast<float>(image.height)}});
-    const auto control_colors = MakeControlAtlas();
     const auto &control = scenario.GetControl();
-    control_map_entity = context.world.CreateEntity();
-    context.world.AddComponent<svanes::Transform>(
-        control_map_entity,
-        svanes::Transform{.x = control.origin.x, .y = control.origin.y});
-    auto &overlay =
-        context.world.AddComponent<svanes::TileMap>(control_map_entity);
-    overlay.atlas = context.assets.CreateTexture(control_colors);
-    overlay.columns = control.columns;
-    overlay.rows = control.rows;
-    overlay.tile_width = control.cell_size;
-    overlay.tile_height = control.cell_size;
-    overlay.atlas_tile_width = 1;
-    overlay.atlas_tile_height = 1;
-    overlay.atlas_columns = control_colors.width;
-    overlay.atlas_rows = control_colors.height;
-    overlay.cells.resize(control.tiles.size());
-    context.world.AddComponent<svanes::ZOrder>(control_map_entity,
-                                               svanes::ZOrder{1});
 
     fog_map_entity = context.world.CreateEntity();
     // Offset the fog grid so its corners coincide with control cell centers.
@@ -234,10 +186,6 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
             state.morale / 100.0F);
     }
 
-    auto &overlay = world.GetComponent<svanes::TileMap>(control_map_entity);
-    for (std::size_t i = 0; i < control.tiles.size(); ++i) {
-        overlay.cells[i].tile_id = control.tiles[i];
-    }
     UpdateTerritoryView(world);
 }
 

@@ -10,7 +10,6 @@
 #include <svanes/timeline_system.hpp>
 #include <svanes/vector2d.hpp>
 
-#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -157,28 +156,16 @@ struct UnitState {
  * Describes territorial control as it is visible to players.
  *
  * FIELDS:
- * - kColorLevels is the number of distinct values per RGB channel.
- * - kOpacities gives the alpha values for visible control, weakest first.
- * - kTileCount is the number of visible color and opacity combinations.
  * - columns gives the width in cells.
  * - rows gives the height in cells.
  * - cell_size is the side length of a cell in world units.
  * - origin is the upper-left corner of the grid in world coordinates.
- * - tiles holds the control atlas IDs in row-major order. Zero leaves the
- *   terrain visible without an overlay.
  */
 struct ControlGrid {
-    static constexpr std::uint32_t kColorLevels = 16;
-    static constexpr std::array<std::uint8_t, 5> kOpacities{32, 72, 120, 176,
-                                                            224};
-    static constexpr std::uint32_t kTileCount =
-        kColorLevels * kColorLevels * kColorLevels * kOpacities.size();
-
     std::uint32_t columns;
     std::uint32_t rows;
     std::uint32_t cell_size;
     svanes::Vector2D origin;
-    std::vector<std::uint16_t> tiles;
 };
 
 /**
