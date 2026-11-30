@@ -6,7 +6,7 @@ namespace marching_orders {
 UnitVisual CreateFieldArtilleryVisual(svanes::Color color) {
     auto visual = CreateUnitFrame(color);
     visual.layers.push_back(
-        {.color = {}, .geometry = svanes::Circle2D{.radius = 1.25F}});
+        CreateUnitMarking(svanes::Circle2D{.radius = 1.25F}));
     return visual;
 }
 

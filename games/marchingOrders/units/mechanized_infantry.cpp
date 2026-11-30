@@ -8,7 +8,7 @@ namespace marching_orders {
 UnitVisual CreateMechanizedInfantryVisual(svanes::Color color) {
     auto visual = CreateArmorVisual(color);
     // The cross goes on last so both diagonals continue through the track.
-    visual.layers.push_back({.color = {}, .geometry = CreateInfantryCross()});
+    visual.layers.push_back(CreateUnitMarking(CreateInfantryCross()));
     return visual;
 }
 

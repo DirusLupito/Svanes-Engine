@@ -6,8 +6,7 @@ namespace marching_orders {
 UnitVisual CreateReconVisual(svanes::Color color) {
     auto visual = CreateUnitFrame(color);
     visual.layers.push_back(
-        {.color = {},
-         .geometry = svanes::CompositeShape2D{{CreateUnitDiagonal()}}});
+        CreateUnitMarking(svanes::CompositeShape2D{{CreateUnitDiagonal()}}));
     return visual;
 }
 

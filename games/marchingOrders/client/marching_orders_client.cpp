@@ -246,6 +246,7 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     const auto position =
         context.camera.ScreenToWorld({mouse.x, mouse.y, 0.0F, 0.0F});
     const auto &units = scenario.GetUnits();
+    const auto previous_selection = selected_unit;
     if (selected_unit) {
         const auto unit = units.find(*selected_unit);
         if (unit == units.end() || unit->second.team != client_id) {
@@ -253,7 +254,6 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         }
     }
     if (context.input.WasMouseButtonPressed(svanes::MouseButton::Left)) {
-        const auto previous = selected_unit;
         selected_unit.reset();
         for (const auto &[id, image] : unit_images) {
             if (units.at(id).team != client_id) {
@@ -261,13 +261,26 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             }
             if (image.Contains(context.world, {position.x, position.y})) {
                 // Clicking the selected unit again clears the selection.
-                if (previous != id) {
+                if (previous_selection != id) {
                     selected_unit = id;
                 }
                 break;
             }
         }
     }
+
+    if (previous_selection != selected_unit) {
+        if (previous_selection) {
+            const auto image = unit_images.find(*previous_selection);
+            if (image != unit_images.end()) {
+                image->second.SetSelected(context.world, false);
+            }
+        }
+        if (selected_unit) {
+            unit_images.at(*selected_unit).SetSelected(context.world, true);
+        }
+    }
+
     if (context.network.IsConnected() &&
         context.input.WasPressed(svanes::Key::P)) {
         const SpawnOrder order{.position = {position.x, position.y},

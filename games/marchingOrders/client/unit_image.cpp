@@ -19,7 +19,7 @@ namespace marching_orders {
 // The team-colored area inside a unit's frame, in world units.
 constexpr svanes::Rectangle2D kUnitInterior{.width = 10.0F, .height = 5.0F};
 
-// The width of the frame's black border, in world units.
+// The width of the frame's border, in world units.
 constexpr float kUnitBorder = 1.0F;
 
 // Height of each status bar in world units.
@@ -37,8 +37,13 @@ UnitVisual CreateUnitFrame(svanes::Color color) {
         .height = kUnitInterior.height + 2.0F * kUnitBorder};
     return {.bounds = frame,
             .heading_offset = std::numbers::pi_v<float> / 2.0F,
-            .layers = {{.color = {}, .geometry = frame},
-                       {.color = color, .geometry = kUnitInterior}}};
+            .layers = {CreateUnitMarking(frame),
+                       {.shape = {.color = color, .geometry = kUnitInterior}}}};
+}
+
+UnitVisual::Layer CreateUnitMarking(svanes::Geometry2D geometry) {
+    return {.shape = {.color = {}, .geometry = std::move(geometry)},
+            .selected_color = svanes::Color{255, 255, 255}};
 }
 
 svanes::GeometryPart2D CreateUnitDiagonal() {
@@ -84,6 +89,7 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
     bounds = visual.bounds;
     heading_offset = visual.heading_offset;
     parts.reserve(visual.layers.size() + 4);
+    selection_colors.reserve(visual.layers.size());
 
     // Unit symbols draw above the terrain, control overlay, and fog.
     std::int32_t z_order = 3;
@@ -92,7 +98,13 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
             const auto entity = world.CreateEntity();
             parts.push_back(entity);
             world.AddComponent<svanes::Transform>(entity);
-            world.AddComponent<svanes::SolidShape>(entity, std::move(layer));
+            if (layer.selected_color) {
+                selection_colors.push_back(
+                    {entity, layer.shape.color, *layer.selected_color});
+            }
+
+            world.AddComponent<svanes::SolidShape>(entity,
+                                                   std::move(layer.shape));
             world.AddComponent<svanes::ZOrder>(entity,
                                                svanes::ZOrder{z_order++});
         }
@@ -144,6 +156,13 @@ void UnitImage::SetPose(svanes::Registry &world,
         world.GetComponent<svanes::Transform>(bar_backgrounds[index]) =
             bar_pose;
         world.GetComponent<svanes::Transform>(bars[index]) = bar_pose;
+    }
+}
+
+void UnitImage::SetSelected(svanes::Registry &world, bool selected) {
+    for (const auto &colors : selection_colors) {
+        world.GetComponent<svanes::SolidShape>(colors.entity).color =
+            selected ? colors.selected : colors.unselected;
     }
 }
 

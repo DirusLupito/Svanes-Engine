@@ -13,7 +13,7 @@ svanes::CompositeShape2D CreateInfantryCross() {
 UnitVisual CreateInfantryVisual(svanes::Color color) {
     // NATO Friendly Infantry symbol.
     auto visual = CreateUnitFrame(color);
-    visual.layers.push_back({.color = {}, .geometry = CreateInfantryCross()});
+    visual.layers.push_back(CreateUnitMarking(CreateInfantryCross()));
     return visual;
 }
 

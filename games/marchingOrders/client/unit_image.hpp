@@ -7,6 +7,7 @@
 #include <svanes/vector2d.hpp>
 
 #include <array>
+#include <optional>
 #include <vector>
 
 namespace svanes {
@@ -26,9 +27,21 @@ namespace marching_orders {
  * - layers contains the shapes in drawing order, from back to front.
  */
 struct UnitVisual {
+    /**
+     * Describes one layer of the symbol and how it appears when selected.
+     *
+     * FIELDS:
+     * - shape defines the geometry, blend mode, and unselected color.
+     * - selected_color overrides the shape's color while selected, if set.
+     */
+    struct Layer {
+        svanes::SolidShape shape;
+        std::optional<svanes::Color> selected_color;
+    };
+
     svanes::Rectangle2D bounds;
     float heading_offset;
-    std::vector<svanes::SolidShape> layers;
+    std::vector<Layer> layers;
 };
 
 /**
@@ -39,6 +52,14 @@ struct UnitVisual {
  * @return The frame ready for the unit's symbol to be drawn over it.
  */
 UnitVisual CreateUnitFrame(svanes::Color color);
+
+/**
+ * Builds a symbol layer using the marking colors.
+ *
+ * @param geometry The shape of the marking in symbol-local coordinates.
+ * @return The layer ready to add to a unit visual.
+ */
+UnitVisual::Layer CreateUnitMarking(svanes::Geometry2D geometry);
 
 /**
  * Builds a diagonal across the inside of a unit frame.
@@ -53,7 +74,8 @@ svanes::GeometryPart2D CreateUnitDiagonal();
 class UnitImage {
 public:
     /**
-     * Creates the unit's map symbol and status bars in the client's world.
+     * Creates the unit's unselected map symbol and status bars in the
+     * client's world.
      *
      * @param world The registry that holds the symbol.
      * @param type The kind of unit shown on the map.
@@ -70,6 +92,14 @@ public:
      * @param pose The unit's position and heading in world coordinates.
      */
     void SetPose(svanes::Registry &world, const svanes::Transform &pose);
+
+    /**
+     * Applies the symbol's appearance for the given selection state.
+     *
+     * @param world The registry containing the symbol.
+     * @param selected Whether the unit is selected.
+     */
+    void SetSelected(svanes::Registry &world, bool selected);
 
     /**
      * Updates unit health and morale bars according to the unit's current
@@ -100,6 +130,20 @@ public:
     void Remove(svanes::Registry &world) const;
 
 private:
+    /**
+     * Stores both colors for a layer whose appearance depends on selection.
+     *
+     * FIELDS:
+     * - entity identifies the rendered layer in the registry.
+     * - unselected is the layer's color when the unit is unselected.
+     * - selected is the layer's color when the unit is selected.
+     */
+    struct LayerColors {
+        svanes::Entity entity;
+        svanes::Color unselected;
+        svanes::Color selected;
+    };
+
     // The symbol's clickable rectangle in local coordinates.
     svanes::Rectangle2D bounds;
 
@@ -108,6 +152,9 @@ private:
 
     // The entities that draw the symbol's layers.
     std::vector<svanes::Entity> parts;
+
+    // Colors for the symbol layers that change with selection.
+    std::vector<LayerColors> selection_colors;
 
     // Background for health bars, to show empty space in bar
     std::array<svanes::Entity, 2> bar_backgrounds{};

@@ -22,9 +22,10 @@ static svanes::CompositeShape2D CreateTrack(float radius) {
 
 UnitVisual CreateArmorVisual(svanes::Color color) {
     auto visual = CreateUnitFrame(color);
-    // The smaller track leaves a black outline around the team color.
-    visual.layers.push_back({.color = {}, .geometry = CreateTrack(1.75F)});
-    visual.layers.push_back({.color = color, .geometry = CreateTrack(1.0F)});
+    // The smaller track leaves an outline around the team color.
+    visual.layers.push_back(CreateUnitMarking(CreateTrack(1.75F)));
+    visual.layers.push_back(
+        {.shape = {.color = color, .geometry = CreateTrack(1.0F)}});
     return visual;
 }
 
