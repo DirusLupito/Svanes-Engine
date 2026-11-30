@@ -1,4 +1,5 @@
 #include "marching_orders_client.hpp"
+#include "FogOfWar.hpp"
 #include "terrain_image.hpp"
 
 #include <svanes/camera2d.hpp>
@@ -93,6 +94,22 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     overlay.cells.resize(control.tiles.size());
     context.world.AddComponent<svanes::ZOrder>(control_map_entity,
                                                svanes::ZOrder{1});
+
+    fog_map_entity = context.world.CreateEntity();
+    // Offset the fog grid so its corners coincide with control cell centers.
+    const float half_cell = 0.5F * control.cell_size;
+    context.world.AddComponent<svanes::Transform>(
+        fog_map_entity, svanes::Transform{.x = control.origin.x - half_cell,
+                                          .y = control.origin.y - half_cell});
+    context.world.AddComponent<svanes::TileMap>(
+        fog_map_entity, CreateFogTileMap(context.assets, control));
+    context.world.AddComponent<svanes::ClipRect>(
+        fog_map_entity,
+        svanes::ClipRect{.area = {.width = static_cast<float>(image.width),
+                                  .height = static_cast<float>(image.height)}});
+    context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
+                                               svanes::ZOrder{2});
+
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
 }
 
@@ -199,8 +216,17 @@ void MarchingOrdersClient::UpdateCamera(
 
 void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     const auto &units = scenario.GetUnits();
+    const auto &control = scenario.GetControl();
+    const auto fog_view = ComputeFogOfWarView(control, units, client_id);
+    auto &fog = world.GetComponent<svanes::TileMap>(fog_map_entity);
+    UpdateFogTiles(fog, control, fog_view.visible_cells);
+
+    const auto is_visible = [&](svanes::Entity id, const UnitState &unit) {
+        return unit.team == client_id || fog_view.visible_enemies.contains(id);
+    };
     std::erase_if(unit_images, [&](const auto &entry) {
-        if (units.contains(entry.first)) {
+        const auto unit = units.find(entry.first);
+        if (unit != units.end() && is_visible(unit->first, unit->second)) {
             return false;
         }
         entry.second.Remove(world);
@@ -208,6 +234,9 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     });
 
     for (const auto &[id, state] : units) {
+        if (!is_visible(id, state)) {
+            continue;
+        }
         auto image =
             unit_images
                 .try_emplace(id, world, state.type, TeamColor(state.team))
@@ -219,9 +248,8 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     }
 
     auto &overlay = world.GetComponent<svanes::TileMap>(control_map_entity);
-    const auto &tiles = scenario.GetControl().tiles;
-    for (std::size_t i = 0; i < tiles.size(); ++i) {
-        overlay.cells[i].tile_id = tiles[i];
+    for (std::size_t i = 0; i < control.tiles.size(); ++i) {
+        overlay.cells[i].tile_id = control.tiles[i];
     }
 }
 

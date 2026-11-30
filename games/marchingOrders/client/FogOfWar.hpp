@@ -1,0 +1,70 @@
+#pragma once
+
+#include <svanes/entity.hpp>
+
+#include <cstdint>
+#include <map>
+#include <span>
+#include <unordered_set>
+#include <vector>
+
+namespace svanes {
+class TextureManager;
+struct TileMap;
+} // namespace svanes
+
+namespace marching_orders {
+
+struct ControlGrid;
+struct UnitState;
+
+/**
+ * Holds the local team's visibility for one snapshot.
+ *
+ * FIELDS:
+ * - visible_cells marks each control cell visible or hidden in row-major order.
+ * - visible_enemies holds the IDs of enemy units centered in visible cells.
+ */
+struct FogOfWarView {
+    std::vector<std::uint8_t> visible_cells;
+    std::unordered_set<svanes::Entity> visible_enemies;
+};
+
+/**
+ * Combines the sight circles of a team's living units.
+ *
+ * @param control The grid that defines cell positions and dimensions.
+ * @param units The current unit roster, keyed by entity ID.
+ * @param team The local team's ID.
+ *
+ * @return The cells and enemy units visible to the team.
+ */
+FogOfWarView
+ComputeFogOfWarView(const ControlGrid &control,
+                    const std::map<svanes::Entity, UnitState> &units,
+                    std::uint32_t team);
+
+/**
+ * Creates a fog tile map whose tile corners line up with control cell centers.
+ *
+ * @param textures The manager that owns the fog atlas.
+ * @param control The grid that provides the dimensions and tile size.
+ *
+ * @return A fully fogged tile map. Place its origin half a cell above and to
+ * the left of the control origin and clip it to the terrain bounds.
+ */
+svanes::TileMap CreateFogTileMap(svanes::TextureManager &textures,
+                                 const ControlGrid &control);
+
+/**
+ * Selects the fog atlas tile for each group of neighboring visibility samples.
+ *
+ * @param fog The tile map created for this control grid.
+ * @param control The grid whose cell centers provide the sample positions.
+ * @param visible_cells One visibility value per control cell in row-major
+ * order.
+ */
+void UpdateFogTiles(svanes::TileMap &fog, const ControlGrid &control,
+                    std::span<const std::uint8_t> visible_cells);
+
+} // namespace marching_orders

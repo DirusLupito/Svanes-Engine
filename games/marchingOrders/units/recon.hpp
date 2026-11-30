@@ -10,9 +10,11 @@ namespace marching_orders {
 
 struct UnitVisual;
 
-// Movement and territorial control rules for reconnaissance.
+// Unit rules for reconnaissance.
 inline constexpr UnitRules ReconRules{.base_speed = 120.0F,
-                                      .uphill_penalty = 0.001F};
+                                      .uphill_penalty = 0.001F,
+                                      .sight_radius =
+                                          2.0F * UnitRules{}.sight_radius};
 
 /**
  * Creates the reconnaissance symbol for the client's map.

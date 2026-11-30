@@ -80,7 +80,7 @@ private:
     void UpdateCamera(const svanes::ClientFrameContext &context);
 
     /**
-     * Updates unit icons and the control overlay from the current scenario.
+     * Updates the client's view of the scenario.
      *
      * @param world The registry containing the client's render entities.
      */
@@ -103,6 +103,9 @@ private:
 
     // Entity that draws the teams' control overlay on the terrain.
     svanes::Entity control_map_entity{};
+
+    // Entity that darkens the map between neighboring visibility samples.
+    svanes::Entity fog_map_entity{};
 
     // Magnification relative to the view that fits the whole map.
     double zoom_factor = 1.0;

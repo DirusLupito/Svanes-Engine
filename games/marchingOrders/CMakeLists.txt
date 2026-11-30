@@ -18,6 +18,8 @@ target_link_libraries(svanes_marching_orders_common PUBLIC Svanes::Engine)
 
 add_executable(svanes_game_marching_orders
     client/client_main.cpp
+    client/FogOfWar.cpp
+    client/FogOfWar.hpp
     client/marching_orders_client.cpp
     client/marching_orders_client.hpp
     client/terrain_image.cpp

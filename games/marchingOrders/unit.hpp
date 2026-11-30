@@ -38,7 +38,7 @@ enum class UnitType : std::uint8_t {
 enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
 
 /**
- * Describes how a unit moves and contributes to territorial control.
+ * Describes how a unit moves, sees, and contributes to territorial control.
  * A unit type can override individual fields and use the defaults for the rest.
  *
  * FIELDS:
@@ -53,6 +53,7 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  *   The default is 1 unit of influence.
  * - control_radius is the maximum reach of a stamp, in world units. The
  *   default is 80.
+ * - sight_radius is the distance the unit can see, in world units.
  */
 struct UnitRules {
     float base_speed = 80.0F;
@@ -60,6 +61,7 @@ struct UnitRules {
     bool can_cross_water = false;
     float control_strength = 1.0F;
     float control_radius = 80.0F;
+    float sight_radius = 60.0F;
     float max_health = 100.0F;
     float attack_range = 20.0F;
     float attack_damage = 10.0F;

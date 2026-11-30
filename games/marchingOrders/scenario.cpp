@@ -31,7 +31,7 @@ constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 // Minimum cell influence for each successive visible control tier.
 constexpr std::array kControlThresholds{0.25F, 1.0F, 3.0F};
 
-// Bytes occupied by one unit's entity ID, position, heading, team ID, and type.
+// Bytes occupied by one unit's record.
 constexpr std::size_t kUnitRecordBytes =
     2 * sizeof(std::uint32_t) + 5 * sizeof(float) + sizeof(UnitType);
 

@@ -80,8 +80,8 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
     heading_offset = visual.heading_offset;
     parts.reserve(visual.layers.size() + 4);
 
-    // The terrain and control overlay occupy the first two layers.
-    std::int32_t z_order = 2;
+    // Unit symbols draw above the terrain, control overlay, and fog.
+    std::int32_t z_order = 3;
     try {
         for (auto &layer : visual.layers) {
             const auto entity = world.CreateEntity();
