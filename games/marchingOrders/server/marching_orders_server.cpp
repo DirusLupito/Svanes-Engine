@@ -1,15 +1,49 @@
 #include "marching_orders_server.hpp"
 
+#include <svanes/collision_pass.hpp>
+#include <svanes/events/collision_event.hpp>
+#include <svanes/events/event_handler_wrapper.hpp>
+#include <svanes/events/event_manager.hpp>
+#include <svanes/kinematic_system.hpp>
 #include <svanes/network/message_serialization.hpp>
 #include <svanes/physics_system.hpp>
+#include <svanes/registry.hpp>
 
 #include <iostream>
+#include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace marching_orders {
 
+constexpr float kUnitCollisionAcceleration = 30000.0F;
+
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
     scenario.emplace(Terrain::Get(), context.world);
+    context.events.Subscribe(
+        std::make_unique<svanes::EventHandlerWrapper<svanes::CollisionEvent>>(
+            [&world = context.world](const svanes::CollisionEvent &event) {
+                const auto &pair = event.collision;
+                if (!world.HasComponent<Unit>(pair.a) ||
+                    !world.HasComponent<Unit>(pair.b)) {
+                    return;
+                }
+                auto &a = world.GetComponent<svanes::Kinematic2D>(pair.a);
+                auto &b = world.GetComponent<svanes::Kinematic2D>(pair.b);
+                for (const auto &collision : pair.collisions) {
+                    if (collision.penetration_depth <= 0.0F) {
+                        continue;
+                    }
+                    const auto acceleration =
+                        collision.normal *
+                        svanes::PerSecondSquaredToPerTicSquared(
+                            kUnitCollisionAcceleration);
+                    a.acceleration_x += acceleration.x;
+                    a.acceleration_y += acceleration.y;
+                    b.acceleration_x -= acceleration.x;
+                    b.acceleration_y -= acceleration.y;
+                }
+            }));
     std::cout << "Hello, world! marchingOrders server.\n" << std::flush;
 }
 
@@ -92,6 +126,13 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
 void MarchingOrdersServer::PhysicsUpdate(
     const svanes::ServerPhysicsContext &context) {
     scenario->Advance(svanes::DefaultPhysicsStepTics);
+    std::vector<svanes::Entity> colliders;
+    colliders.reserve(scenario->GetUnits().size());
+    for (const auto &[id, state] : scenario->GetUnits()) {
+        colliders.push_back(id);
+    }
+    svanes::DetectEntityCollisions(context.world, colliders, context.events,
+                                   context.parallel_for);
     context.network.Broadcast(scenario->MakeSnapshot());
 }
 

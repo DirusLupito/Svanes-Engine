@@ -8,6 +8,7 @@
 #include "units/mechanized_infantry.hpp"
 #include "units/recon.hpp"
 
+#include <svanes/collision_system.hpp>
 #include <svanes/geometry/geometry.hpp>
 #include <svanes/kinematic_system.hpp>
 #include <svanes/registry.hpp>
@@ -60,6 +61,9 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
         entity, svanes::Transform{.x = position.x, .y = position.y});
     world.AddComponent<svanes::Timeline>(entity);
     world.AddComponent<svanes::Kinematic2D>(entity);
+    world.AddComponent<svanes::Collider2D>(
+        entity, svanes::Collider2D{
+                    svanes::Rectangle2D{.width = 7.0F, .height = 12.0F}});
 }
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
@@ -155,17 +159,19 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
 }
 
 void Unit::PhysicsUpdate(svanes::Registry &world) {
-    if (path.empty()) {
-        return;
-    }
     auto &transform = world.GetComponent<svanes::Transform>(entity);
     auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
-    const auto waypoint = path.back();
+    motion.acceleration_x = 0.0F;
+    motion.acceleration_y = 0.0F;
+    const auto waypoint =
+        path.empty() ? svanes::Vector2D{transform.x, transform.y} : path.back();
     const auto offset = waypoint - svanes::Vector2D{transform.x, transform.y};
+    const auto previous_offset = waypoint - previous_position;
 
     // If physics carried the unit past the waypoint, stop the step there.
     const bool arrived =
-        offset.x * motion.velocity_x + offset.y * motion.velocity_y <= 0.0F;
+        !path.empty() &&
+        offset.x * previous_offset.x + offset.y * previous_offset.y <= 0.0F;
     const svanes::Vector2D position =
         arrived ? waypoint : svanes::Vector2D{transform.x, transform.y};
 
