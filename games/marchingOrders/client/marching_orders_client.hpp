@@ -98,6 +98,13 @@ private:
      */
     void UpdateCityView(svanes::Registry &world);
 
+    /**
+     * Shows the player's money, or hides it for a team without any.
+     *
+     * @param world The registry containing the money label.
+     */
+    void UpdateMoneyView(svanes::Registry &world);
+
     // Match state received from the server.
     Scenario scenario{Terrain::Get()};
 
@@ -119,6 +126,8 @@ private:
     std::vector<Scenario::TerritoryOwnership> rendered_territory;
 
     std::vector<svanes::Entity> city_fills;
+
+    svanes::Entity money_label{};
 
     // Entity that darkens the map between neighboring visibility samples.
     svanes::Entity fog_map_entity{};

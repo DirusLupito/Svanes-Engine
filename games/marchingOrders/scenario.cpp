@@ -41,6 +41,11 @@ constexpr std::size_t kTerritoryRecordBytes =
 constexpr float kCityControlStrength = 0.1F;
 constexpr float kCityControlRadius = 40.0F;
 
+constexpr std::uint32_t kCityIncome = 10;
+constexpr svanes::TicCount kIncomeInterval = svanes::TicsPerSecond;
+
+constexpr std::size_t kMoneyRecordBytes = 2 * sizeof(std::uint32_t);
+
 constexpr std::size_t kCityRecordBytes =
     sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
@@ -208,12 +213,17 @@ struct TeamControl {
  * - teams holds each team's control state, keyed by team ID.
  * - tics_until_stamp counts the simulation tics before units contribute again.
  *   It starts at zero so units contribute on the first simulation step.
+ * - territory_elapsed_tics counts the simulation tics since territory was last
+ *   updated.
+ * - tics_until_income counts the simulation tics before cities next pay their
+ *   owners.
  */
 struct Scenario::Simulation {
     svanes::Registry &world;
     std::map<std::uint32_t, TeamControl> teams;
     svanes::TicCount tics_until_stamp = 0;
     svanes::TicCount territory_elapsed_tics = 0;
+    svanes::TicCount tics_until_income = kIncomeInterval;
 };
 
 svanes::NetworkMessage PursueOrder::Encode() const {
@@ -365,6 +375,10 @@ const ControlGrid &Scenario::GetControl() const { return control; }
 
 const std::vector<City> &Scenario::GetCities() const { return cities; }
 
+const std::map<std::uint32_t, std::uint32_t> &Scenario::GetMoney() const {
+    return money;
+}
+
 const std::vector<Scenario::TerritoryOwnership> &
 Scenario::GetTerritoryOwners() const {
     return territory_owners;
@@ -392,6 +406,7 @@ bool Scenario::AssignStartingCity(std::uint32_t team) {
     }
     city->owner = team;
     server.teams.try_emplace(team, control);
+    money.try_emplace(team, 0);
     return true;
 }
 
@@ -448,6 +463,17 @@ bool Scenario::PursueUnit(const PursueOrder &order) {
 void Scenario::Advance(svanes::TicCount delta_tics) {
     auto &server = GetSimulation();
     server.territory_elapsed_tics += delta_tics;
+
+    const bool pay = delta_tics >= server.tics_until_income;
+    server.tics_until_income =
+        pay ? kIncomeInterval : server.tics_until_income - delta_tics;
+    if (pay) {
+        for (const auto &city : cities) {
+            if (city.owner) {
+                money[*city.owner] += kCityIncome;
+            }
+        }
+    }
 
     // Fade influence once per step and check whether a stamp is due.
     for (auto &[team, state] : server.teams) {
@@ -581,6 +607,7 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
 
     svanes::MessageWriter writer;
     writer.WriteUint32(static_cast<std::uint32_t>(units.size()));
+    writer.WriteUint32(static_cast<std::uint32_t>(money.size()));
     for (const auto &[id, state] : units) {
         writer.WriteUint32(id);
         writer.WriteFloat32(state.transform.x);
@@ -602,6 +629,11 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteBool(city.owner.has_value());
         writer.WriteUint32(city.owner.value_or(0));
     }
+
+    for (const auto &[team, amount] : money) {
+        writer.WriteUint32(team);
+        writer.WriteUint32(amount);
+    }
     return writer.Finish();
 }
 
@@ -613,13 +645,16 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
 
     svanes::MessageReader reader(message);
     const auto count = reader.ReadUint32();
+    const auto money_count = reader.ReadUint32();
     const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes +
                             cities.size() * kCityRecordBytes;
     if (reader.Remaining() < grid_bytes ||
         reader.Remaining() - grid_bytes !=
-            static_cast<std::uint64_t>(count) * kUnitRecordBytes) {
+            static_cast<std::uint64_t>(count) * kUnitRecordBytes +
+                static_cast<std::uint64_t>(money_count) * kMoneyRecordBytes) {
         throw std::invalid_argument(
-            "Scenario snapshot has an invalid roster or control grid size.");
+            "Scenario snapshot has an invalid roster, control grid, or money "
+            "size.");
     }
 
     // Keep the previous roster and control tiles until every field is valid.
@@ -682,6 +717,17 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
         city.owner = has_owner ? std::optional{team} : std::nullopt;
     }
 
+    std::map<std::uint32_t, std::uint32_t> received_money;
+    for (std::uint32_t i = 0; i < money_count; ++i) {
+        const auto team = reader.ReadUint32();
+        const auto amount = reader.ReadUint32();
+        if (!received_money.emplace(team, amount).second) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains a duplicate money entry.");
+        }
+    }
+
+    money.swap(received_money);
     cities.swap(received_cities);
     territory_owners.swap(owners);
     units.swap(received);

@@ -237,6 +237,13 @@ public:
      */
     const std::vector<City> &GetCities() const;
 
+    /**
+     * Provides each team's money.
+     *
+     * @return Money keyed by team ID, for teams that have been given a city.
+     */
+    const std::map<std::uint32_t, std::uint32_t> &GetMoney() const;
+
     struct TerritoryOwnership {
         std::optional<std::uint32_t> team;
         bool contested = false;
@@ -252,7 +259,7 @@ public:
 
     /**
      * Gives a team the first unclaimed city and starts tracking the team's
-     * territorial control.
+     * territorial control and money.
      *
      * @param team The team receiving the city.
      *
@@ -315,8 +322,8 @@ public:
     bool PursueUnit(const PursueOrder &order);
 
     /**
-     * Resolves movement and combat after physics, then updates the roster and
-     * territorial control.
+     * Resolves movement and combat after physics, then updates the roster,
+     * territorial control, and city income.
      *
      * @param delta_tics Elapsed simulation time for the match, in microseconds.
      *
@@ -377,6 +384,8 @@ private:
     std::vector<TerritoryOwnership> territory_owners;
 
     std::vector<City> cities;
+
+    std::map<std::uint32_t, std::uint32_t> money;
 
     // Movement and exact influence state owned by the authoritative peer.
     std::unique_ptr<Simulation> simulation;

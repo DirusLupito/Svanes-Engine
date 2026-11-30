@@ -3,6 +3,8 @@
 #include "move_formation.hpp"
 #include "terrain_image.hpp"
 
+#include <svanes/MenuUtilities/text_label.hpp>
+#include <svanes/asset_path.hpp>
 #include <svanes/camera2d.hpp>
 #include <svanes/input/input_manager.hpp>
 #include <svanes/network/clientserver/network_client.hpp>
@@ -17,6 +19,7 @@
 #include <cstddef>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace marching_orders {
@@ -45,6 +48,8 @@ constexpr svanes::Color kUnclaimedCityColor{160, 160, 160};
 constexpr svanes::Color kCityFrameColor{20, 20, 20};
 
 constexpr svanes::ZOrder kCityZOrder{2};
+
+constexpr float kMoneyLabelMargin = 16.0F;
 
 /**
  * Builds the frame drawn around a city marker's fill.
@@ -119,6 +124,19 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
         context.world.AddComponent<svanes::ZOrder>(fill, kCityZOrder);
         city_fills.push_back(fill);
     }
+
+    money_label = context.world.CreateEntity();
+    context.world.AddComponent<svanes::TextLabel>(
+        money_label,
+        svanes::TextLabel{
+            .text = "",
+            .position = {kMoneyLabelMargin, kMoneyLabelMargin},
+            .color = {255, 255, 255},
+            .font = context.fonts.LoadFont(
+                svanes::AssetPath("assets/marchingOrders/fonts/consola.ttf"),
+                24.0F),
+            .alignment = svanes::TextAlignment::TopLeft,
+            .visible = false});
 
     selection.Initialize(context.world);
 
@@ -254,6 +272,17 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
 
     UpdateTerritoryView(world);
     UpdateCityView(world);
+    UpdateMoneyView(world);
+}
+
+void MarchingOrdersClient::UpdateMoneyView(svanes::Registry &world) {
+    const auto &money = scenario.GetMoney();
+    const auto amount = money.find(client_id);
+    auto &label = world.GetComponent<svanes::TextLabel>(money_label);
+    label.visible = amount != money.end();
+    if (label.visible) {
+        label.text = "Money: " + std::to_string(amount->second);
+    }
 }
 
 void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
