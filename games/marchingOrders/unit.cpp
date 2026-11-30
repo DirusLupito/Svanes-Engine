@@ -233,9 +233,11 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
     if (now < next_attack_tic) {
         return;
     }
-    next_attack_tic = now + svanes::SecondsToTics(1.0 / rules.attack_speed);
-    enemy.current_health =
-        std::max(0.0F, enemy.current_health - rules.attack_damage);
+    const float morale_multiplier = 0.6F + morale * 0.005F;
+    next_attack_tic = now + svanes::SecondsToTics(
+                                1.0 / (rules.attack_speed * morale_multiplier));
+    enemy.current_health = std::max(
+        0.0F, enemy.current_health - rules.attack_damage * morale_multiplier);
     if (enemy.current_health == 0.0F) {
         enemy.HandleDeath(world);
     }
@@ -256,8 +258,10 @@ void Unit::UpdateMorale(svanes::Registry &world) {
             const auto recovery =
                 (morale_recovery_tics - kMoraleRecoveryDelay) /
                 kMoraleRecoveryInterval;
-            morale =
-                std::min(100.0F, morale + 2.0F * static_cast<float>(recovery));
+            if (morale < 80.0F) {
+                morale = std::min(80.0F,
+                                  morale + 2.0F * static_cast<float>(recovery));
+            }
             morale_recovery_tics =
                 kMoraleRecoveryDelay +
                 (morale_recovery_tics - kMoraleRecoveryDelay) %
