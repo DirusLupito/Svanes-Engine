@@ -40,8 +40,8 @@ public:
      *
      * @throws std::runtime_error if the server rejects the request or the
      * join request times out.
-     * @throws std::invalid_argument if an acceptance does not hold exactly the
-     * spectator flag.
+     * @throws std::invalid_argument if the spectator flag is missing, invalid,
+     * or followed by extra data.
      */
     void HandleJoinResult(const svanes::JoinResult &result) override;
 
@@ -89,6 +89,11 @@ private:
      */
     void UpdateScenarioView(svanes::Registry &world);
 
+    /**
+     * Rebuilds team boundary outlines when control-cell ownership changes.
+     *
+     * @param world The registry containing the territory outlines.
+     */
     void UpdateTerritoryView(svanes::Registry &world);
 
     /**
@@ -120,13 +125,19 @@ private:
     // Client ID assigned at join. It also identifies the player's team.
     std::uint32_t client_id = 0;
 
+    // Whether the server admitted this client as an observer.
     bool spectator = false;
 
+    // Entity that draws each team's boundary, keyed by team ID.
     std::map<std::uint32_t, svanes::Entity> territory_lines;
+
+    // Cell ownership used to build the displayed territory outlines.
     std::vector<Scenario::TerritoryOwnership> rendered_territory;
 
+    // City marker fills in scenario city order.
     std::vector<svanes::Entity> city_fills;
 
+    // Screen-space label used to display the local team's balance.
     svanes::Entity money_label{};
 
     // Entity that darkens the map between neighboring visibility samples.

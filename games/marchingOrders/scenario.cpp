@@ -28,27 +28,40 @@ constexpr float kControlHalfLifeSeconds = 0.75F;
 // Simulation tics between consecutive control stamps.
 constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 
+// Territory points gained per second for each point of net influence.
 constexpr float kTerritoryCaptureRate = 10.0F;
+
+// Maximum territory value a team can accrue in one control cell.
 constexpr float kMaxTerritory = 100.0F;
 
 // Bytes occupied by one unit's record.
 constexpr std::size_t kUnitRecordBytes =
     2 * sizeof(std::uint32_t) + 5 * sizeof(float) + sizeof(UnitType);
 
+// Bytes occupied by one control cell's ownership record in a snapshot.
 constexpr std::size_t kTerritoryRecordBytes =
     2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
+// Influence contributed at the center of an owned city's stamp.
 constexpr float kCityControlStrength = 0.1F;
+
+// Maximum distance of a city's influence stamp in world units.
 constexpr float kCityControlRadius = 40.0F;
 
+// Currency paid by each owned city at each income tick.
 constexpr std::uint32_t kCityIncome = 10;
+
+// Simulation tics between city income payments.
 constexpr svanes::TicCount kIncomeInterval = svanes::TicsPerSecond;
 
+// Bytes occupied by one team's balance record in a snapshot.
 constexpr std::size_t kMoneyRecordBytes = 2 * sizeof(std::uint32_t);
 
+// Bytes occupied by one city's ownership record in a snapshot.
 constexpr std::size_t kCityRecordBytes =
     sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
+// City positions in world coordinates, in the order shared by all peers.
 constexpr std::array<svanes::Vector2D, 3> kCityPositions{
     svanes::Vector2D{-289.5F, -269.5F}, svanes::Vector2D{-209.5F, 220.5F},
     svanes::Vector2D{120.5F, 360.5F}};
@@ -75,7 +88,7 @@ svanes::Color TeamColor(std::uint32_t team) {
 }
 
 /**
- * Computes how much of a unit's influence reaches each cell across land.
+ * Computes how much influence from a stamp reaches each cell across land.
  *
  * @param terrain The map the influence spreads across.
  * @param location Center of the stamp in world coordinates.
@@ -99,7 +112,7 @@ static auto MakeLandControlDecay(const Terrain &terrain,
     const auto end_y = bound(source.y + radius + 1.0F, terrain.Height());
     const auto width = static_cast<std::size_t>(end_x - begin_x);
 
-    // Each entry is the cheapest known cost from the unit to a terrain cell.
+    // Each entry is the cheapest known cost from the source to a terrain cell.
     // Infinity marks cells the search has yet to reach.
     std::vector<float> costs(width * static_cast<std::size_t>(end_y - begin_y),
                              std::numeric_limits<float>::infinity());
@@ -186,12 +199,13 @@ static auto MakeLandControlDecay(const Terrain &terrain,
  * Holds one team's contribution to territorial control.
  *
  * FIELDS:
- * - influence stores the team's accumulated influence in each control cell.
- * - TeamControl() creates an empty influence map for the team.
+ * - influence stores the team's latest influence stamps in each control cell.
+ * - territory stores the team's persistent territory value in each cell.
+ * - TeamControl() creates both grids with zero values.
  */
 struct TeamControl {
     /**
-     * Creates an influence map covering the match's control grid.
+     * Creates the team's influence and territory maps on the control grid.
      *
      * @param control The grid that supplies the map's dimensions and origin.
      */
@@ -211,12 +225,14 @@ struct TeamControl {
  * FIELDS:
  * - world contains the units' movement and physics components.
  * - teams holds each team's control state, keyed by team ID.
- * - tics_until_stamp counts the simulation tics before units contribute again.
- *   It starts at zero so units contribute on the first simulation step.
+ * - tics_until_stamp counts the simulation tics before influence is rebuilt.
+ *   It starts at zero so the first simulation step includes a stamp pass.
  * - territory_elapsed_tics counts the simulation tics since territory was last
  *   updated.
  * - tics_until_income counts the simulation tics before cities next pay their
  *   owners.
+ * - supplied marks control cells connected to a city of the cell owner's
+ *   team, in row-major order.
  */
 struct Scenario::Simulation {
     svanes::Registry &world;
@@ -482,6 +498,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     auto &server = GetSimulation();
     server.territory_elapsed_tics += delta_tics;
 
+    // Income goes to the owners at the start of the step, before captures.
     const bool pay = delta_tics >= server.tics_until_income;
     server.tics_until_income =
         pay ? kIncomeInterval : server.tics_until_income - delta_tics;
@@ -503,6 +520,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     server.tics_until_stamp =
         stamp ? kControlStampInterval : server.tics_until_stamp - delta_tics;
     if (stamp) {
+        // Rebuild influence from current sources.
         for (auto &[team, state] : server.teams) {
             state.influence.Clear();
         }
@@ -582,6 +600,8 @@ void Scenario::UpdateSupply() {
             control.origin.y +
                 (cell / control.columns + 0.5F) * control.cell_size};
     };
+    // An owned city supplies its cell if it can reach the center over land
+    // and the cell belongs to the same team.
     for (const auto &city : cities) {
         if (!city.owner) {
             continue;
@@ -599,6 +619,8 @@ void Scenario::UpdateSupply() {
         supplied[index] = 1;
         pending.push_back(index);
     }
+
+    // Extend supply through same-team, uncontested cells linked by land.
     for (std::size_t cursor = 0; cursor < pending.size(); ++cursor) {
         const auto cell = pending[cursor];
         const auto visit = [&](std::size_t next) {
@@ -655,6 +677,8 @@ void Scenario::UpdateTerritory(svanes::TicCount elapsed_tics) {
             TerritoryOwnership ownership;
             float highest = 0.0F;
             for (auto &[team, state] : server.teams) {
+                // A team's net influence is measured against its strongest
+                // rival in this cell.
                 float opposing = 0.0F;
                 for (const auto &[other_team, other] : server.teams) {
                     if (other_team != team) {
@@ -740,7 +764,6 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
             "size.");
     }
 
-    // Keep the previous roster and control tiles until every field is valid.
     std::map<svanes::Entity, UnitState> received;
     for (std::uint32_t i = 0; i < count; ++i) {
         const auto id = reader.ReadUint32();
@@ -788,6 +811,8 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
             {.team = has_owner ? std::optional{team} : std::nullopt,
              .contested = contested});
     }
+
+    // The map already supplies the city positions in snapshot order.
 
     std::vector<City> received_cities = cities;
     for (auto &city : received_cities) {

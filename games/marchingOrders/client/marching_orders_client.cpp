@@ -38,17 +38,25 @@ constexpr double kMaximumZoomFactor = 100.0;
 // Magnification multiplier for one positive scroll unit.
 constexpr double kWheelZoomFactor = 1.1;
 
+// Width of a territory boundary strip in world units.
 constexpr float kTerritoryBorderWidth = 1.0F;
 
+// Side length of the city marker's square fill in world units.
 constexpr float kCitySize = 8.0F;
 
+// Width of the frame around a city marker in world units.
 constexpr float kCityFrameWidth = 1.5F;
 
+// Fill color of a city marker before a team claims it.
 constexpr svanes::Color kUnclaimedCityColor{160, 160, 160};
+
+// Border color shared by all city markers.
 constexpr svanes::Color kCityFrameColor{20, 20, 20};
 
+// Draw order of city markers, between the territory outlines and fog.
 constexpr svanes::ZOrder kCityZOrder{2};
 
+// Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
 
 /**
@@ -100,6 +108,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
         fog_map_entity,
         svanes::ClipRect{.area = {.width = static_cast<float>(image.width),
                                   .height = static_cast<float>(image.height)}});
+    // Fog covers territory and cities. Visible unit symbols draw above it.
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
 
@@ -303,6 +312,10 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
     }
     const auto &grid = scenario.GetControl();
     const float size = static_cast<float>(grid.cell_size);
+
+    // we inset each strip so its outer edge lies on the cell boundary. Adjacent
+    // teams each draw their own side of a shared boundary.
+
     const float offset = (size - kTerritoryBorderWidth) * 0.5F;
     std::map<std::uint32_t, svanes::CompositeShape2D> outlines;
     for (std::uint32_t y = 0; y < grid.rows; ++y) {
@@ -377,6 +390,8 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     if (context.input.WasPressed(svanes::Key::Escape)) {
         quit = true;
     }
+
+    // Camera and view updates are shared by players and spectators.
     if (spectator) {
         return;
     }

@@ -58,9 +58,10 @@ public:
     void PhysicsUpdate(const svanes::ServerPhysicsContext &context) override;
 
 private:
-    // Authoritative match, created when the engine supplies its registry.
+    // Authoritative state of the game.
     std::optional<Scenario> scenario;
 
+    // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;
 };
 

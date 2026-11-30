@@ -7,7 +7,10 @@
 
 namespace marching_orders {
 
+// Maximum distance in world units at which a commander grants a morale bonus.
 constexpr float kCommanderAuraRadius = 80.0F;
+
+// Morale points granted to a friendly unit within a commander's aura.
 constexpr float kCommanderMoraleBonus = 20.0F;
 
 float CommanderMoraleBonus(const svanes::Registry &world, const Unit &unit) {
@@ -29,4 +32,4 @@ float CommanderMoraleBonus(const svanes::Registry &world, const Unit &unit) {
     return bonus;
 }
 
-}
+} // namespace marching_orders

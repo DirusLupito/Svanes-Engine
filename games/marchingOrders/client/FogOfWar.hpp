@@ -43,7 +43,7 @@ struct FogOfWarView {
  * @param team The local team's ID, or empty to combine the sight of every
  * team.
  *
- * @return The cells and enemy units visible to the team.
+ * @return The visible cells and the unit IDs this view reveals through fog.
  */
 FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,

@@ -13,6 +13,7 @@ namespace marching_orders {
 // Fog opacity at a sample that lies outside friendly sight.
 constexpr std::uint8_t kFogOpacity = 144;
 
+// Sight radius of an owned city in world units.
 constexpr float kCitySightRadius = 40.0F;
 
 // Number of alpha samples along each edge of a fog atlas tile.
@@ -86,7 +87,7 @@ static svanes::ImageData MakeFogAtlas() {
 }
 
 /**
- * Marks cells whose centers fall within a friendly observer's sight radius.
+ * Marks cells whose centers fall within an observer's sight radius.
  *
  * @param control The grid that defines cell positions and dimensions.
  * @param center The observer's position in world coordinates.
