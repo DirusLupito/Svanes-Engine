@@ -31,6 +31,8 @@ constexpr float kBarGap = 0.5F;
 // Draw order of the bar backgrounds. The fills draw one layer above them.
 constexpr std::int32_t kBarZOrder = 10;
 
+constexpr float kCommanderStarRadius = 2.0F;
+
 UnitVisual CreateUnitFrame(svanes::Color color) {
     constexpr svanes::Rectangle2D frame{
         .width = kUnitInterior.width + 2.0F * kUnitBorder,
@@ -69,6 +71,30 @@ static UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
     switch (type) {
     case UnitType::Infantry:
         return CreateInfantryVisual(color);
+    case UnitType::Commander: {
+        auto visual = CreateInfantryVisual(color);
+        std::array<svanes::Vector2D, 10> points;
+        for (std::size_t index = 0; index < points.size(); ++index) {
+            const float angle = -std::numbers::pi_v<float> * 0.5F +
+                                index * std::numbers::pi_v<float> / 5.0F;
+            const float radius =
+                kCommanderStarRadius * (index % 2 == 0 ? 1.0F : 0.4F);
+            points[index] = {radius * std::cos(angle),
+                             radius * std::sin(angle)};
+        }
+        svanes::CompositeShape2D star;
+        star.parts.reserve(points.size());
+        for (std::size_t index = 0; index < points.size(); ++index) {
+            star.parts.push_back(
+                {.shape = svanes::Triangle2D{
+                     .vertices = {svanes::Vector2D{}, points[index],
+                                  points[(index + 1) % points.size()]}}});
+        }
+        auto marking = CreateUnitMarking(std::move(star));
+        marking.shape.color = {255, 215, 0};
+        visual.layers.push_back(std::move(marking));
+        return visual;
+    }
     case UnitType::Armor:
         return CreateArmorVisual(color);
     case UnitType::Recon:
@@ -110,6 +136,9 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
         }
         const std::array<svanes::Color, 2> colors{svanes::Color{0, 255, 0},
                                                   svanes::Color{80, 170, 255}};
+        if (type == UnitType::Commander) {
+            commander_star = parts.back();
+        }
         for (std::size_t index = 0; index < bars.size(); ++index) {
             for (std::uint32_t layer = 0; layer < 2; ++layer) {
                 const auto entity = world.CreateEntity();
@@ -148,6 +177,11 @@ void UnitImage::SetPose(svanes::Registry &world,
          std::abs(std::cos(display.rotation)) * bounds.height) *
         0.5F;
     const float bottom_y = pose.y - half_height - kBarGap - kBarHeight * 0.5F;
+    if (commander_star) {
+        world.GetComponent<svanes::Transform>(*commander_star) = {
+            .x = pose.x,
+            .y = pose.y + half_height + kBarGap + kCommanderStarRadius};
+    }
     for (std::size_t index = 0; index < bars.size(); ++index) {
         const svanes::Transform bar_pose{
             .x = pose.x,

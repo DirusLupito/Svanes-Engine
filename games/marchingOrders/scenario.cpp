@@ -377,7 +377,7 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
                       .team = model.GetTeam(),
                       .type = model.GetType(),
                       .current_health = model.GetCurrentHealth(),
-                      .morale = model.GetMorale()});
+                      .morale = model.GetMorale(world)});
     } catch (...) {
         world.DestroyEntity(id);
         throw;
@@ -468,7 +468,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         unit.UpdateMorale(server.world);
         state.transform = server.world.GetComponent<svanes::Transform>(id);
         state.current_health = unit.GetCurrentHealth();
-        state.morale = unit.GetMorale();
+        state.morale = unit.GetMorale(server.world);
         ++it;
     }
 

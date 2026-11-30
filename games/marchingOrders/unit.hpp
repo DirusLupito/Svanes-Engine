@@ -34,6 +34,7 @@ enum class UnitType : std::uint8_t {
     Recon,
     FieldArtillery,
     MechanizedInfantry,
+    Commander,
     Count
 };
 
@@ -207,7 +208,7 @@ public:
      *
      * @return This unit's current morale score
      */
-    float GetMorale() const;
+    float GetMorale(const svanes::Registry &world) const;
 
     /**
      * Returns the ID of the team that this unit belongs to.

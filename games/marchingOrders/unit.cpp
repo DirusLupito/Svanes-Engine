@@ -2,6 +2,7 @@
 #include "terrain.hpp"
 #include "terrain_pathfinding.hpp"
 #include "units/armor.hpp"
+#include "units/commander.hpp"
 #include "units/field_artillery.hpp"
 #include "units/infantry.hpp"
 #include "units/mechanized_infantry.hpp"
@@ -35,6 +36,8 @@ const UnitRules &RulesFor(UnitType type) {
         return FieldArtilleryRules;
     case UnitType::MechanizedInfantry:
         return MechanizedInfantryRules;
+    case UnitType::Commander:
+        return CommanderRules;
     case UnitType::Count:
         break;
     }
@@ -197,6 +200,7 @@ bool SupportsDirectCombat(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
     case UnitType::MechanizedInfantry:
+    case UnitType::Commander:
     case UnitType::Armor:
     case UnitType::Recon:
         return true;
@@ -233,7 +237,7 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
     if (now < next_attack_tic) {
         return;
     }
-    const float morale_multiplier = 0.6F + morale * 0.005F;
+    const float morale_multiplier = 0.6F + GetMorale(world) * 0.005F;
     next_attack_tic = now + svanes::SecondsToTics(
                                 1.0 / (rules.attack_speed * morale_multiplier));
     enemy.current_health = std::max(
@@ -293,7 +297,10 @@ float Unit::GetStrength() const {
 
 float Unit::GetCurrentHealth() const { return current_health; }
 
-float Unit::GetMorale() const { return morale; }
+float Unit::GetMorale(const svanes::Registry &world) const {
+    return std::clamp(morale + CommanderMoraleBonus(world, *this), 0.0F,
+                      100.0F);
+}
 
 std::uint32_t Unit::GetTeam() const { return team; }
 } // namespace marching_orders
