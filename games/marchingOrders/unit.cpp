@@ -19,15 +19,6 @@
 
 namespace marching_orders {
 
-/**
- * Provides the gameplay rules for a unit type.
- *
- * @param type The kind of unit to look up.
- *
- * @return The rules for the requested type.
- *
- * @throws std::invalid_argument if the type is unknown.
- */
 const UnitRules &RulesFor(UnitType type) {
     switch (type) {
     case UnitType::Infantry:

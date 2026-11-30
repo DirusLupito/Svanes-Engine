@@ -22,8 +22,13 @@ constexpr svanes::Rectangle2D kUnitInterior{.width = 10.0F, .height = 5.0F};
 // The width of the frame's black border, in world units.
 constexpr float kUnitBorder = 1.0F;
 
+// Height of each status bar in world units.
 constexpr float kBarHeight = 1.0F;
+
+// Gap between status bars and between the bars and symbol, in world units.
 constexpr float kBarGap = 0.5F;
+
+// Draw order of the bar backgrounds. The fills draw one layer above them.
 constexpr std::int32_t kBarZOrder = 10;
 
 UnitVisual CreateUnitFrame(svanes::Color color) {
@@ -124,6 +129,8 @@ void UnitImage::SetPose(svanes::Registry &world,
     for (const auto entity : parts) {
         world.GetComponent<svanes::Transform>(entity) = display;
     }
+
+    // Half the vertical extent of the rotated symbol, used to clear its edge.
     const float half_height =
         (std::abs(std::sin(display.rotation)) * bounds.width +
          std::abs(std::cos(display.rotation)) * bounds.height) *
@@ -145,6 +152,8 @@ void UnitImage::SetBars(svanes::Registry &world, float health_fraction,
     const std::array fractions{health_fraction, morale_fraction};
     for (std::size_t index = 0; index < bars.size(); ++index) {
         const float fraction = std::clamp(fractions[index], 0.0F, 1.0F);
+
+        // An empty fill keeps a positive width and is hidden by its alpha.
         const float width = bounds.width * (fraction > 0.0F ? fraction : 1.0F);
         auto &shape = world.GetComponent<svanes::SolidShape>(bars[index]);
         shape.color.alpha = fraction > 0.0F ? 255 : 0;

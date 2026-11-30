@@ -36,10 +36,18 @@ enum class UnitType : std::uint8_t {
     Count
 };
 
+/**
+ * Identifies the behavior currently directing a unit.
+ *
+ * MEMBERS:
+ * - Defending holds position and allows infantry to engage enemies in range.
+ * - Moving follows a move order and suspends infantry combat.
+ * - Pursuing follows the ordered enemy and engages it once in range.
+ */
 enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
 
 /**
- * Describes how a unit moves, sees, and contributes to territorial control.
+ * Describes a unit type's movement, sight, combat, and territorial influence.
  * A unit type can override individual fields and use the defaults for the rest.
  *
  * FIELDS:
@@ -55,6 +63,12 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  * - control_radius is the maximum reach of a stamp, in world units. The
  *   default is 80.
  * - sight_radius is the distance the unit can see, in world units.
+ * - max_health is the unit's starting and maximum health, in health points.
+ * - attack_range is the maximum distance between attacker and target centers,
+ *   in world units.
+ * - attack_damage is the damage dealt by one successful attack, in health
+ *   points.
+ * - attack_speed is the maximum attack rate, in attacks per second.
  */
 struct UnitRules {
     float base_speed = 80.0F;
@@ -69,6 +83,15 @@ struct UnitRules {
     float attack_speed = 1.0F;
 };
 
+/**
+ * Provides the gameplay rules for a unit type.
+ *
+ * @param type The kind of unit to look up.
+ *
+ * @return The rules for the requested type.
+ *
+ * @throws std::invalid_argument if the type is unknown.
+ */
 const UnitRules &RulesFor(UnitType type);
 
 /**
@@ -95,19 +118,25 @@ public:
          svanes::Vector2D position, UnitType type, std::uint32_t team = 0);
 
     /**
-     * Helper that updates a given unit's destination. Units with a
-     * destination will move towards it.
+     * Issues a move order and clears the unit's current combat target.
      *
-     * @param world The game world containing the entity to have its
-     * destination set.
-     * @param position The position in the game world that is to be set as
-     * the destination.
+     * @param world The registry containing the unit's movement components.
+     * @param position The destination in world coordinates.
      *
      * @throws std::invalid_argument if the destination is nonfinite, outside
      * the map, or on terrain the unit cannot enter.
      */
     void SetDestination(svanes::Registry &world, svanes::Vector2D position);
 
+    /**
+     * Orders the unit to pursue a specific enemy.
+     *
+     * @param world The registry containing both units.
+     * @param target The enemy's entity ID.
+     *
+     * @throws std::invalid_argument if this unit is dead or the target is
+     * missing, dead, or on the same team.
+     */
     void SetPursuit(svanes::Registry &world, svanes::Entity target);
 
     /**
@@ -117,6 +146,11 @@ public:
      */
     void PhysicsUpdate(svanes::Registry &world);
 
+    /**
+     * Runs the combat behavior for this unit's type after movement is resolved.
+     *
+     * @param world The registry containing the unit and potential targets.
+     */
     void UpdateCombat(svanes::Registry &world);
 
     /**
@@ -190,8 +224,17 @@ private:
 
     /**
      * Attempts to execute an attack against a target unit.
+     *
+     * @param world The registry containing the attacker and its target.
+     * @param target The enemy's entity ID.
      */
     void Attack(svanes::Registry &world, svanes::Entity target);
+
+    /**
+     * Marks the unit dead, clears its orders, and stops its movement.
+     *
+     * @param world The registry containing the dying unit.
+     */
     void HandleDeath(svanes::Registry &world);
 
     // Terrain map for calculating movement speed and checking traversability.
@@ -205,20 +248,32 @@ private:
 
     // This unit's destination for movement.
     std::optional<svanes::Vector2D> destination;
+
+    // The behavior that directs the unit's movement and combat.
     UnitMode mode = UnitMode::Defending;
+
+    // The enemy selected while defending or assigned by a pursuit order.
     std::optional<svanes::Entity> combat_target;
+
+    // Heading to restore after facing a defense target, in radians.
     float defense_heading = 0.0F;
+
+    // Earliest time for another attack, in tics on this unit's timeline.
     svanes::TicCount next_attack_tic = 0;
 
     // The type of this unit.
     UnitType type;
 
-    // The movement and control rules for this unit.
+    // The gameplay rules shared by units of this type.
     const UnitRules &rules;
 
     // The ID of the team that this unit belongs to.
     std::uint32_t team;
+
+    // Remaining health points. Zero marks a dead unit.
     float current_health;
+
+    // Current morale on a scale from 0 to 100.
     float morale = 80.0F;
 };
 

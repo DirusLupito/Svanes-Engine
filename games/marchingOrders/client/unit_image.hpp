@@ -53,7 +53,7 @@ svanes::GeometryPart2D CreateUnitDiagonal();
 class UnitImage {
 public:
     /**
-     * Creates the unit's map symbol in the client's world.
+     * Creates the unit's map symbol and status bars in the client's world.
      *
      * @param world The registry that holds the symbol.
      * @param type The kind of unit shown on the map.
@@ -108,8 +108,10 @@ private:
 
     // The entities that draw the symbol's layers.
     std::vector<svanes::Entity> parts;
-    // Background for health bars, show empty space in bar
+
+    // Background for health bars, to show empty space in bar
     std::array<svanes::Entity, 2> bar_backgrounds{};
+
     // The bars representing current health and morale
     std::array<svanes::Entity, 2> bars{};
 };

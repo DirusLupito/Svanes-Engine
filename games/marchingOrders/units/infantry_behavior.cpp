@@ -30,6 +30,8 @@ void Unit::UpdateInfantryCombat(svanes::Registry &world) {
         return;
     }
     auto &pose = world.GetComponent<svanes::Transform>(entity);
+
+    // Distance to a living enemy. Infinity marks an invalid target.
     const auto distance_to_enemy = [&](svanes::Entity candidate) {
         if (candidate == entity || !world.HasComponent<Unit>(candidate)) {
             return std::numeric_limits<float>::infinity();
@@ -61,6 +63,8 @@ void Unit::UpdateInfantryCombat(svanes::Registry &world) {
             float nearest = rules.attack_range;
             world.ForEach<Unit>([&](svanes::Entity candidate, const Unit &) {
                 const float distance = distance_to_enemy(candidate);
+
+                // Entity IDs break distance ties regardless of lookup order.
                 if (distance <= nearest &&
                     (!combat_target || distance < nearest ||
                      candidate < *combat_target)) {

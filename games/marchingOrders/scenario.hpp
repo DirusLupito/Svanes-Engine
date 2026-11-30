@@ -33,6 +33,7 @@ svanes::Color TeamColor(std::uint32_t team);
  * MEMBERS:
  * - Move directs an existing unit to a destination.
  * - Spawn requests a new unit at a position on the map.
+ * - Pursue directs an existing unit to follow and attack an enemy unit.
  */
 enum class OrderType : std::uint8_t { Move, Spawn, Pursue };
 
@@ -102,11 +103,34 @@ struct SpawnOrder {
     static SpawnOrder Decode(const svanes::NetworkMessage &message);
 };
 
+/**
+ * Orders a unit to pursue an enemy.
+ *
+ * FIELDS:
+ * - unit is the ID of the unit receiving the order.
+ * - target is the ID of the enemy to pursue.
+ */
 struct PursueOrder {
     svanes::Entity unit;
     svanes::Entity target;
 
+    /**
+     * Encodes the pursuit order for delivery to the server.
+     *
+     * @return The request containing the pursuer and its target.
+     */
     svanes::NetworkMessage Encode() const;
+
+    /**
+     * Reads and validates the layout of a pursuit request.
+     *
+     * @param message The complete request received from the client.
+     *
+     * @return The addressed unit and its target.
+     *
+     * @throws std::invalid_argument if the request is malformed or contains
+     * another order type.
+     */
     static PursueOrder Decode(const svanes::NetworkMessage &message);
 };
 
@@ -117,8 +141,8 @@ struct PursueOrder {
  * - transform gives the unit's world position and heading.
  * - team identifies the team that owns the unit.
  * - type identifies the kind of unit at this position.
- * - current_health represents the units current hp points
- * - morale represents the units current morale score
+ * - current_health is the unit's remaining health in health points.
+ * - morale is the unit's morale score on a scale from 0 to 100.
  */
 struct UnitState {
     svanes::Transform transform;
@@ -240,10 +264,22 @@ public:
      */
     bool MoveUnit(const MoveOrder &order);
 
+    /**
+     * Assigns an enemy target to a unit in the server simulation.
+     *
+     * @param order The addressed unit and its target.
+     *
+     * @return True if the unit received the order, or false if it is missing.
+     *
+     * @throws std::invalid_argument if the pursuer is dead or its target is
+     * missing, dead, or on the same team.
+     * @throws std::logic_error if called on a client scenario.
+     */
     bool PursueUnit(const PursueOrder &order);
 
     /**
-     * Resolves unit movement and updates territorial control after physics.
+     * Resolves movement and combat after physics, then updates the roster and
+     * territorial control.
      *
      * @param delta_tics Elapsed simulation time for the match, in microseconds.
      *

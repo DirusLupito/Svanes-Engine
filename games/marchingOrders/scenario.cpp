@@ -414,9 +414,13 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
                                          rules.control_radius));
         }
     }
+    // Combat uses the accepted positions of all units for this step.
     for (auto &[id, state] : units) {
         server.world.GetComponent<Unit>(id).UpdateCombat(server.world);
     }
+
+    // Refresh the roster after combat so the snapshot includes damage and
+    // omits units killed during this step.
     for (auto it = units.begin(); it != units.end();) {
         const auto id = it->first;
         const auto &unit = server.world.GetComponent<Unit>(id);
