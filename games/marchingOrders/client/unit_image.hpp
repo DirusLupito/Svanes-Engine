@@ -156,6 +156,7 @@ private:
     // Colors for the symbol layers that change with selection.
     std::vector<LayerColors> selection_colors;
 
+    // The commander star entity, when this symbol has one.
     std::optional<svanes::Entity> commander_star;
 
     // Background for health bars, to show empty space in bar

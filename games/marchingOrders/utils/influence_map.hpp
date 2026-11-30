@@ -84,6 +84,16 @@ public:
      */
     float ReadCell(std::uint32_t x, std::uint32_t y) const;
 
+    /**
+     * Replaces the value stored in one influence map cell.
+     *
+     * @param x The zero-based column.
+     * @param y The zero-based row.
+     * @param value The finite value to store.
+     *
+     * @throws std::out_of_range if the cell lies outside the map.
+     * @throws std::invalid_argument if the value is nonfinite.
+     */
     void SetCell(std::uint32_t x, std::uint32_t y, float value);
 
     /**

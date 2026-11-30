@@ -31,6 +31,7 @@ constexpr float kBarGap = 0.5F;
 // Draw order of the bar backgrounds. The fills draw one layer above them.
 constexpr std::int32_t kBarZOrder = 10;
 
+// Distance from the center to the tips of the commander star in world units.
 constexpr float kCommanderStarRadius = 2.0F;
 
 UnitVisual CreateUnitFrame(svanes::Color color) {
@@ -73,6 +74,9 @@ static UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
         return CreateInfantryVisual(color);
     case UnitType::Commander: {
         auto visual = CreateInfantryVisual(color);
+        // for the commander, we need to draw a star.
+        // so we just make a bunch of triangles.
+
         std::array<svanes::Vector2D, 10> points;
         for (std::size_t index = 0; index < points.size(); ++index) {
             const float angle = -std::numbers::pi_v<float> * 0.5F +
@@ -117,7 +121,7 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
     parts.reserve(visual.layers.size() + 4);
     selection_colors.reserve(visual.layers.size());
 
-    // Unit symbols draw above the terrain, control overlay, and fog.
+    // The first symbol layer draws above the fog. Later layers draw in order.
     std::int32_t z_order = 4;
     try {
         for (auto &layer : visual.layers) {
@@ -178,6 +182,7 @@ void UnitImage::SetPose(svanes::Registry &world,
         0.5F;
     const float bottom_y = pose.y - half_height - kBarGap - kBarHeight * 0.5F;
     if (commander_star) {
+        // Keep the star upright and clear of the symbol as it rotates.
         world.GetComponent<svanes::Transform>(*commander_star) = {
             .x = pose.x,
             .y = pose.y + half_height + kBarGap + kCommanderStarRadius};

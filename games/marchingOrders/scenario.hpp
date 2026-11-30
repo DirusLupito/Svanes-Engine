@@ -1,5 +1,7 @@
 #pragma once
 
+#include "city.hpp"
+#include "economy_system.hpp"
 #include "terrain.hpp"
 #include "unit.hpp"
 
@@ -142,7 +144,8 @@ struct PursueOrder {
  * - team identifies the team that owns the unit.
  * - type identifies the kind of unit at this position.
  * - current_health is the unit's remaining health in health points.
- * - morale is the unit's morale score on a scale from 0 to 100.
+ * - morale is the unit's effective morale after modifiers, on a scale from
+ *   0 to 100.
  */
 struct UnitState {
     svanes::Transform transform;
@@ -169,15 +172,18 @@ struct ControlGrid {
 };
 
 /**
- * Describes a city on the map.
+ * Describes the result of comparing team territory values in one cell.
  *
  * FIELDS:
- * - position is the city's location in world coordinates.
- * - owner is the team that holds the city, or empty while it is unclaimed.
+ * - team is the sole team with the highest positive value, if any.
+ * - contested is true when teams tie for the highest positive value.
+ * - operator== compares both the owner and contested status.
  */
-struct City {
-    svanes::Vector2D position;
-    std::optional<std::uint32_t> owner;
+struct TerritoryOwnership {
+    std::optional<std::uint32_t> team;
+    bool contested = false;
+
+    bool operator==(const TerritoryOwnership &) const = default;
 };
 
 /**
@@ -201,6 +207,9 @@ public:
      * @param terrain The map used throughout the match.
      * @param world The registry in which units live. It must outlive the
      * scenario.
+     *
+     * @throws std::runtime_error if a city is placed on water.
+     * @throws std::out_of_range if a city is placed outside the map.
      */
     Scenario(const Terrain &terrain, svanes::Registry &world);
 
@@ -244,19 +253,49 @@ public:
      */
     const std::map<std::uint32_t, std::uint32_t> &GetMoney() const;
 
-    struct TerritoryOwnership {
-        std::optional<std::uint32_t> team;
-        bool contested = false;
-
-        bool operator==(const TerritoryOwnership &) const = default;
-    };
-
+    /**
+     * Provides the current ownership of every control cell.
+     *
+     * @return The ownership entries in row-major control grid order.
+     */
     const std::vector<TerritoryOwnership> &GetTerritoryOwners() const;
+
+    /**
+     * Reads a team's territory value for a control cell.
+     *
+     * @param team The team whose value to read.
+     * @param x The zero-based control column.
+     * @param y The zero-based control row.
+     * @return The team's accumulated territory value for the cell.
+     *
+     * @throws std::logic_error if called on a client scenario.
+     * @throws std::out_of_range if the team or cell is absent.
+     */
     float GetTerritoryValue(std::uint32_t team, std::uint32_t x,
                             std::uint32_t y) const;
+
+    /**
+     * Reads the ownership of one control cell.
+     *
+     * @param x The zero-based control column.
+     * @param y The zero-based control row.
+     * @return The cell's owner and contested status.
+     *
+     * @throws std::out_of_range if the cell lies outside the control grid.
+     */
     TerritoryOwnership GetTerritoryOwner(std::uint32_t x,
                                          std::uint32_t y) const;
 
+    /**
+     * Checks whether a position is supplied by a friendly city over land.
+     *
+     * @param team The team whose supply network to query.
+     * @param position The position to check in world coordinates.
+     * @return True if the position is on land in the team's uncontested
+     * territory and its control cell is connected to a city owned by the team.
+     *
+     * @throws std::logic_error if called on a client scenario.
+     */
     bool IsSupplied(std::uint32_t team, svanes::Vector2D position) const;
 
     /**
@@ -324,8 +363,7 @@ public:
     bool PursueUnit(const PursueOrder &order);
 
     /**
-     * Resolves movement and combat after physics, then updates the roster,
-     * territorial control, and city income.
+     * Advances match rules.
      *
      * @param delta_tics Elapsed simulation time for the match, in microseconds.
      *
@@ -334,7 +372,7 @@ public:
     void Advance(svanes::TicCount delta_tics);
 
     /**
-     * Encodes the complete unit roster and territorial control for this map.
+     * Encodes the client view of the match.
      *
      * @return A snapshot that a client can apply independently of earlier ones.
      *
@@ -365,8 +403,31 @@ private:
      */
     Simulation &GetSimulation();
 
+    /**
+     * Provides read-only access to the authoritative simulation state.
+     *
+     * @return The server's movement, territory, and supply state.
+     *
+     * @throws std::logic_error if called on a client scenario.
+     */
     const Simulation &GetSimulation() const;
+
+    /**
+     * Integrates the latest team influence into territory values and records
+     * the resulting ownership of each cell.
+     *
+     * @param elapsed_tics The simulation time since the last territory update,
+     * in microseconds.
+     *
+     * @throws std::logic_error if called on a client scenario.
+     */
     void UpdateTerritory(svanes::TicCount elapsed_tics);
+
+    /**
+     * Rebuilds the supply network from owned cities and refreshes unit supply.
+     *
+     * @throws std::logic_error if called on a client scenario.
+     */
     void UpdateSupply();
 
     /**
@@ -384,13 +445,16 @@ private:
     // Territorial control as reported to clients.
     ControlGrid control;
 
+    // Ownership and contested status of control cells in row-major order.
     std::vector<TerritoryOwnership> territory_owners;
 
+    // City locations and current owners, in snapshot order.
     std::vector<City> cities;
 
-    std::map<std::uint32_t, std::uint32_t> money;
+    // Team balances and the server's income schedule.
+    EconomySystem economy;
 
-    // Movement and exact influence state owned by the authoritative peer.
+    // Simulation state owned by the authoritative peer.
     std::unique_ptr<Simulation> simulation;
 };
 

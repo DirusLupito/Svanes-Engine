@@ -25,6 +25,7 @@ class Terrain;
  * - Recon represents a reconnaissance unit.
  * - FieldArtillery represents a field artillery unit.
  * - MechanizedInfantry represents infantry mounted in tracked vehicles.
+ * - Commander represents a unit that boosts nearby friendly units' morale.
  * - Count is a sentinel value for the number of unit types. It is not a valid
  * unit type.
  */
@@ -61,7 +62,8 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  *   the unit's speed.
  * - can_cross_water indicates whether the unit can occupy water cells. It
  *   defaults to false, so the unit can only travel over land.
- * - control_strength is the influence added at the center of each stamp.
+ * - control_strength is the unit's influence at full health before distance
+ *   falloff.
  *   The default is 1 unit of influence.
  * - control_radius is the maximum reach of a stamp, in world units. The
  *   default is 80.
@@ -69,9 +71,10 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  * - max_health is the unit's starting and maximum health, in health points.
  * - attack_range is the maximum distance between attacker and target centers,
  *   in world units.
- * - attack_damage is the damage dealt by one successful attack, in health
- *   points.
- * - attack_speed is the maximum attack rate, in attacks per second.
+ * - attack_damage is the damage per hit in health points before morale
+ *   modifies it.
+ * - attack_speed is the attack rate in attacks per second before morale
+ *   modifies it.
  */
 struct UnitRules {
     float base_speed = 80.0F;
@@ -166,7 +169,19 @@ public:
      */
     void UpdateCombat(svanes::Registry &world);
 
+    /**
+     * Applies morale loss or recovery using the unit's elapsed time and clears
+     * its combat flag for the next simulation step.
+     *
+     * @param world The registry containing this unit's timeline.
+     */
     void UpdateMorale(svanes::Registry &world);
+
+    /**
+     * Updates the unit's supply status for morale calculations.
+     *
+     * @param value True if the unit has a supply connection.
+     */
     void SetSupplied(bool value);
 
     /**
@@ -191,9 +206,10 @@ public:
     const UnitRules &GetRules() const;
 
     /**
-     * Calculates and returns a value representing how strong this unit is.
-     * 
-     * @return This unit's strength value
+     * Scales the unit's territorial influence according to its remaining
+     * health.
+     *
+     * @return Influence contributed at the center of this unit's stamp.
      */
     float GetStrength() const;
 
@@ -205,9 +221,11 @@ public:
     float GetCurrentHealth() const;
 
     /**
-     * Returns this unit's current morale score
+     * Computes the unit's effective morale from its base morale and those
+     * factors that modify it.
      *
-     * @return This unit's current morale score
+     * @param world The registry containing units and their positions.
+     * @return The effective morale score clamped to the range from 0 to 100.
      */
     float GetMorale(const svanes::Registry &world) const;
 
@@ -285,10 +303,16 @@ private:
     // Remaining health points. Zero marks a dead unit.
     float current_health;
 
-    // Current morale on a scale from 0 to 100.
+    // Morale before commander and supply modifiers, on a scale from 0 to 100.
     float morale = 80.0F;
+
+    // Whether the unit engaged or was engaged during this simulation step.
     bool in_combat = false;
+
+    // Whether the unit's current position has a friendly supply connection.
     bool supplied = false;
+
+    // Elapsed unit tics toward the recovery delay and next recovery tick.
     svanes::TicCount morale_recovery_tics = 0;
 };
 

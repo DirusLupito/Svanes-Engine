@@ -21,9 +21,16 @@
 
 namespace marching_orders {
 
+// Morale points lost per second while engaged in combat.
 constexpr float kCombatMoraleLossPerSecond = 2.0F;
+
+// Morale points lost per second while unsupplied and out of combat.
 constexpr float kUnsuppliedMoraleLossPerSecond = 1.0F;
+
+// Time in unit tics before a supplied unit starts accruing recovery intervals.
 constexpr svanes::TicCount kMoraleRecoveryDelay = 5 * svanes::TicsPerSecond;
+
+// Unit tics required for one increment of morale recovery.
 constexpr svanes::TicCount kMoraleRecoveryInterval = 2 * svanes::TicsPerSecond;
 
 const UnitRules &RulesFor(UnitType type) {
@@ -237,6 +244,8 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
         rules.attack_range) {
         return;
     }
+
+    // Engagement affects morale throughout the attack cooldown.
     in_combat = true;
     enemy.in_combat = true;
     const auto now =
@@ -244,6 +253,8 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
     if (now < next_attack_tic) {
         return;
     }
+
+    // Effective morale scales both damage per hit and attacks per second.
     const float morale_multiplier = 0.6F + GetMorale(world) * 0.005F;
     next_attack_tic = now + svanes::SecondsToTics(
                                 1.0 / (rules.attack_speed * morale_multiplier));
@@ -278,6 +289,8 @@ void Unit::UpdateMorale(svanes::Registry &world) {
                 morale = std::min(80.0F,
                                   morale + 2.0F * static_cast<float>(recovery));
             }
+
+            // Keep credit for the delay and any unfinished recovery interval.
             morale_recovery_tics =
                 kMoraleRecoveryDelay +
                 (morale_recovery_tics - kMoraleRecoveryDelay) %

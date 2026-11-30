@@ -38,47 +38,18 @@ constexpr double kMaximumZoomFactor = 100.0;
 // Magnification multiplier for one positive scroll unit.
 constexpr double kWheelZoomFactor = 1.1;
 
+// Width of a territory boundary strip in world units.
 constexpr float kTerritoryBorderWidth = 1.0F;
 
-constexpr float kCitySize = 8.0F;
+// Minimum width of a territory boundary strip in screen pixels.
+constexpr float kMinimumTerritoryBorderPixels = 1.5F;
 
-constexpr float kCityFrameWidth = 1.5F;
-
-constexpr svanes::Color kUnclaimedCityColor{160, 160, 160};
-constexpr svanes::Color kCityFrameColor{20, 20, 20};
-
-constexpr svanes::ZOrder kCityZOrder{2};
-
+// Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
 
-/**
- * Builds the frame drawn around a city marker's fill.
- *
- * @param center The city's position in world coordinates.
- *
- * @return Four bars that surround the fill without overlapping it.
- */
-static svanes::CompositeShape2D CreateCityFrame(svanes::Vector2D center) {
-    const float reach = 0.5F * (kCitySize + kCityFrameWidth);
-    const float span = kCitySize + 2.0F * kCityFrameWidth;
-    svanes::CompositeShape2D frame;
-    for (const float side : {-reach, reach}) {
-        frame.parts.push_back(
-            {.shape = svanes::Rectangle2D{.x = center.x + side,
-                                          .y = center.y,
-                                          .width = kCityFrameWidth,
-                                          .height = span}});
-        frame.parts.push_back(
-            {.shape = svanes::Rectangle2D{.x = center.x,
-                                          .y = center.y + side,
-                                          .width = span,
-                                          .height = kCityFrameWidth}});
-    }
-    return frame;
-}
-
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
-    const svanes::ImageData image = LoadTerrainImage(scenario.GetTerrain());
+    const auto &map = scenario.GetTerrain();
+    const svanes::ImageData image = LoadTerrainImage(map);
     const auto terrain = context.world.CreateEntity();
     context.world.AddComponent<svanes::Transform>(terrain);
     context.world.AddComponent<svanes::Sprite>(
@@ -100,29 +71,22 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
         fog_map_entity,
         svanes::ClipRect{.area = {.width = static_cast<float>(image.width),
                                   .height = static_cast<float>(image.height)}});
+    // Fog covers territory and city footprints. Map markers and visible unit
+    // symbols draw above it.
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
 
-    for (const auto &city : scenario.GetCities()) {
-        const auto frame = context.world.CreateEntity();
-        context.world.AddComponent<svanes::Transform>(frame);
-        context.world.AddComponent<svanes::SolidShape>(
-            frame,
-            svanes::SolidShape{.color = kCityFrameColor,
-                               .geometry = CreateCityFrame(city.position)});
-        context.world.AddComponent<svanes::ZOrder>(frame, kCityZOrder);
-
-        const auto fill = context.world.CreateEntity();
-        context.world.AddComponent<svanes::Transform>(fill);
-        context.world.AddComponent<svanes::SolidShape>(
-            fill, svanes::SolidShape{
-                      .color = kUnclaimedCityColor,
-                      .geometry = svanes::Rectangle2D{.x = city.position.x,
-                                                      .y = city.position.y,
-                                                      .width = kCitySize,
-                                                      .height = kCitySize}});
-        context.world.AddComponent<svanes::ZOrder>(fill, kCityZOrder);
-        city_fills.push_back(fill);
+    const auto &cities = scenario.GetCities();
+    city_images.reserve(cities.size());
+    building_images.reserve(cities.size());
+    for (const auto &city : cities) {
+        city_images.emplace_back(context.world, context.assets, map,
+                                 city.position);
+        auto &images = building_images.emplace_back();
+        images.reserve(city.buildings.size());
+        for (const auto &building : city.buildings) {
+            images.emplace_back(context.world, building, city.position);
+        }
     }
 
     money_label = context.world.CreateEntity();
@@ -272,8 +236,8 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
             state.morale / 100.0F);
     }
 
-    UpdateTerritoryView(world);
     UpdateCityView(world);
+    UpdateBuildingView(world);
     UpdateMoneyView(world);
 }
 
@@ -290,20 +254,38 @@ void MarchingOrdersClient::UpdateMoneyView(svanes::Registry &world) {
 void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
     const auto &cities = scenario.GetCities();
     for (std::size_t index = 0; index < cities.size(); ++index) {
-        const auto &owner = cities[index].owner;
-        world.GetComponent<svanes::SolidShape>(city_fills[index]).color =
-            owner ? TeamColor(*owner) : kUnclaimedCityColor;
+        city_images[index].SetOwner(world, cities[index].owner);
     }
 }
 
-void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
+void MarchingOrdersClient::UpdateBuildingView(svanes::Registry &world) {
+    const auto &cities = scenario.GetCities();
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        for (const auto &building : building_images[index]) {
+            building.SetOwner(world, cities[index].owner);
+        }
+    }
+}
+
+void MarchingOrdersClient::UpdateTerritoryView(
+    const svanes::ClientFrameContext &context, bool received_snapshot) {
+    const float pixels_per_unit = context.camera.zoom * context.camera.Scale();
+    const float width = std::max(
+        kTerritoryBorderWidth, kMinimumTerritoryBorderPixels / pixels_per_unit);
     const auto &owners = scenario.GetTerritoryOwners();
-    if (owners == rendered_territory) {
+    if (width == rendered_territory_border_width &&
+        (!received_snapshot || owners == rendered_territory)) {
         return;
     }
+    auto &world = context.world;
     const auto &grid = scenario.GetControl();
     const float size = static_cast<float>(grid.cell_size);
-    const float offset = (size - kTerritoryBorderWidth) * 0.5F;
+
+    // Inset each strip so neighboring teams can draw their own sides of a
+    // shared boundary. When a cell is smaller than the strip, center the strip
+    // on the cell and keep both dimensions visible in screen pixels.
+    const float offset = std::max(0.0F, (size - width) * 0.5F);
+    const float length = std::max(size, width);
     std::map<std::uint32_t, svanes::CompositeShape2D> outlines;
     for (std::uint32_t y = 0; y < grid.rows; ++y) {
         for (std::uint32_t x = 0; x < grid.columns; ++x) {
@@ -316,33 +298,33 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
             const float center_x = grid.origin.x + (x + 0.5F) * size;
             const float center_y = grid.origin.y + (y + 0.5F) * size;
             if (x == 0 || owners[index - 1].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x - offset,
-                                     .y = center_y,
-                                     .width = kTerritoryBorderWidth,
-                                     .height = size}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x - offset,
+                                                  .y = center_y,
+                                                  .width = width,
+                                                  .height = length}});
             }
             if (x + 1 == grid.columns || owners[index + 1].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x + offset,
-                                     .y = center_y,
-                                     .width = kTerritoryBorderWidth,
-                                     .height = size}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x + offset,
+                                                  .y = center_y,
+                                                  .width = width,
+                                                  .height = length}});
             }
             if (y == 0 || owners[index - grid.columns].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x,
-                                     .y = center_y - offset,
-                                     .width = size,
-                                     .height = kTerritoryBorderWidth}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x,
+                                                  .y = center_y - offset,
+                                                  .width = length,
+                                                  .height = width}});
             }
             if (y + 1 == grid.rows ||
                 owners[index + grid.columns].team != team) {
-                parts.push_back({.shape = svanes::Rectangle2D{
-                                     .x = center_x,
-                                     .y = center_y + offset,
-                                     .width = size,
-                                     .height = kTerritoryBorderWidth}});
+                parts.push_back(
+                    {.shape = svanes::Rectangle2D{.x = center_x,
+                                                  .y = center_y + offset,
+                                                  .width = length,
+                                                  .height = width}});
             }
         }
     }
@@ -358,25 +340,32 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
         if (created) {
             line->second = world.CreateEntity();
             world.AddComponent<svanes::Transform>(line->second);
-            world.AddComponent<svanes::ZOrder>(line->second, svanes::ZOrder{1});
+            world.AddComponent<svanes::ZOrder>(line->second, svanes::ZOrder{2});
         }
         world.AddComponent<svanes::SolidShape>(
             line->second, svanes::SolidShape{.color = TeamColor(team),
                                              .geometry = std::move(outline)});
     }
     rendered_territory = owners;
+    rendered_territory_border_width = width;
 }
 
 void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     UpdateCamera(context);
+    for (const auto &city : city_images) {
+        city.UpdateZoom(context.world, context.camera);
+    }
     const auto messages = context.network.PollMessages();
     if (!messages.empty()) {
         scenario.ApplySnapshot(messages.back());
         UpdateScenarioView(context.world);
     }
+    UpdateTerritoryView(context, !messages.empty());
     if (context.input.WasPressed(svanes::Key::Escape)) {
         quit = true;
     }
+
+    // Camera and view updates are shared by players and spectators.
     if (spectator) {
         return;
     }

@@ -4,8 +4,19 @@
 
 namespace marching_orders {
 
+// Gameplay rules for commanders.
 inline constexpr UnitRules CommanderRules = InfantryRules;
 
+/**
+ * Checks whether a living friendly commander is close enough to boost morale.
+ * A commander can benefit from its own aura.
+ *
+ * @param world The registry containing units and their positions.
+ * @param unit The unit whose morale is being evaluated.
+ *
+ * @return The bonus in morale points, or zero outside a friendly aura.
+ * Overlapping auras grant one bonus.
+ */
 float CommanderMoraleBonus(const svanes::Registry &world, const Unit &unit);
 
-}
+} // namespace marching_orders
