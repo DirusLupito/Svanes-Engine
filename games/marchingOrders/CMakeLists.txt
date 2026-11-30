@@ -1,6 +1,12 @@
 add_library(svanes_marching_orders_common STATIC
+    city.cpp
+    city.hpp
+    economy_system.cpp
+    economy_system.hpp
     scenario.cpp
     scenario.hpp
+    supply_system.cpp
+    supply_system.hpp
     terrain.cpp
     terrain.hpp
     terrain_pathfinding.cpp
@@ -21,6 +27,8 @@ add_library(svanes_marching_orders_common STATIC
 target_link_libraries(svanes_marching_orders_common PUBLIC Svanes::Engine)
 
 add_executable(svanes_game_marching_orders
+    client/city_image.cpp
+    client/city_image.hpp
     client/client_main.cpp
     client/FogOfWar.cpp
     client/FogOfWar.hpp

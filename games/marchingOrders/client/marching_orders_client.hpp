@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../scenario.hpp"
+#include "city_image.hpp"
 #include "unit_image.hpp"
 #include "unit_selection.hpp"
 
@@ -132,10 +133,10 @@ private:
     std::map<std::uint32_t, svanes::Entity> territory_lines;
 
     // Cell ownership used to build the displayed territory outlines.
-    std::vector<Scenario::TerritoryOwnership> rendered_territory;
+    std::vector<TerritoryOwnership> rendered_territory;
 
-    // City marker fills in scenario city order.
-    std::vector<svanes::Entity> city_fills;
+    // City markers in scenario city order.
+    std::vector<CityImage> city_images;
 
     // Screen-space label used to display the local team's balance.
     svanes::Entity money_label{};

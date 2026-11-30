@@ -1,5 +1,7 @@
 #pragma once
 
+#include "city.hpp"
+#include "economy_system.hpp"
 #include "terrain.hpp"
 #include "unit.hpp"
 
@@ -170,15 +172,18 @@ struct ControlGrid {
 };
 
 /**
- * Describes a city on the map.
+ * Describes the result of comparing team territory values in one cell.
  *
  * FIELDS:
- * - position is the city's location in world coordinates.
- * - owner is the team that holds the city, or empty while it is unclaimed.
+ * - team is the sole team with the highest positive value, if any.
+ * - contested is true when teams tie for the highest positive value.
+ * - operator== compares both the owner and contested status.
  */
-struct City {
-    svanes::Vector2D position;
-    std::optional<std::uint32_t> owner;
+struct TerritoryOwnership {
+    std::optional<std::uint32_t> team;
+    bool contested = false;
+
+    bool operator==(const TerritoryOwnership &) const = default;
 };
 
 /**
@@ -247,21 +252,6 @@ public:
      * @return Money keyed by team ID, for teams that have been given a city.
      */
     const std::map<std::uint32_t, std::uint32_t> &GetMoney() const;
-
-    /**
-     * Describes the result of comparing team territory values in one cell.
-     *
-     * FIELDS:
-     * - team is the sole team with the highest positive value, if any.
-     * - contested is true when teams tie for the highest positive value.
-     * - operator== compares both the owner and contested status.
-     */
-    struct TerritoryOwnership {
-        std::optional<std::uint32_t> team;
-        bool contested = false;
-
-        bool operator==(const TerritoryOwnership &) const = default;
-    };
 
     /**
      * Provides the current ownership of every control cell.
@@ -461,8 +451,8 @@ private:
     // City locations and current owners, in snapshot order.
     std::vector<City> cities;
 
-    // Currency balance for each team tracked by the match.
-    std::map<std::uint32_t, std::uint32_t> money;
+    // Team balances and the server's income schedule.
+    EconomySystem economy;
 
     // Simulation state owned by the authoritative peer.
     std::unique_ptr<Simulation> simulation;

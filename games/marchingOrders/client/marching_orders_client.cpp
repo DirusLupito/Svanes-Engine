@@ -41,49 +41,8 @@ constexpr double kWheelZoomFactor = 1.1;
 // Width of a territory boundary strip in world units.
 constexpr float kTerritoryBorderWidth = 1.0F;
 
-// Side length of the city marker's square fill in world units.
-constexpr float kCitySize = 8.0F;
-
-// Width of the frame around a city marker in world units.
-constexpr float kCityFrameWidth = 1.5F;
-
-// Fill color of a city marker before a team claims it.
-constexpr svanes::Color kUnclaimedCityColor{160, 160, 160};
-
-// Border color shared by all city markers.
-constexpr svanes::Color kCityFrameColor{20, 20, 20};
-
-// Draw order of city markers, between the territory outlines and fog.
-constexpr svanes::ZOrder kCityZOrder{2};
-
 // Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
-
-/**
- * Builds the frame drawn around a city marker's fill.
- *
- * @param center The city's position in world coordinates.
- *
- * @return Four bars that surround the fill without overlapping it.
- */
-static svanes::CompositeShape2D CreateCityFrame(svanes::Vector2D center) {
-    const float reach = 0.5F * (kCitySize + kCityFrameWidth);
-    const float span = kCitySize + 2.0F * kCityFrameWidth;
-    svanes::CompositeShape2D frame;
-    for (const float side : {-reach, reach}) {
-        frame.parts.push_back(
-            {.shape = svanes::Rectangle2D{.x = center.x + side,
-                                          .y = center.y,
-                                          .width = kCityFrameWidth,
-                                          .height = span}});
-        frame.parts.push_back(
-            {.shape = svanes::Rectangle2D{.x = center.x,
-                                          .y = center.y + side,
-                                          .width = span,
-                                          .height = kCityFrameWidth}});
-    }
-    return frame;
-}
 
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     const svanes::ImageData image = LoadTerrainImage(scenario.GetTerrain());
@@ -112,26 +71,10 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
 
-    for (const auto &city : scenario.GetCities()) {
-        const auto frame = context.world.CreateEntity();
-        context.world.AddComponent<svanes::Transform>(frame);
-        context.world.AddComponent<svanes::SolidShape>(
-            frame,
-            svanes::SolidShape{.color = kCityFrameColor,
-                               .geometry = CreateCityFrame(city.position)});
-        context.world.AddComponent<svanes::ZOrder>(frame, kCityZOrder);
-
-        const auto fill = context.world.CreateEntity();
-        context.world.AddComponent<svanes::Transform>(fill);
-        context.world.AddComponent<svanes::SolidShape>(
-            fill, svanes::SolidShape{
-                      .color = kUnclaimedCityColor,
-                      .geometry = svanes::Rectangle2D{.x = city.position.x,
-                                                      .y = city.position.y,
-                                                      .width = kCitySize,
-                                                      .height = kCitySize}});
-        context.world.AddComponent<svanes::ZOrder>(fill, kCityZOrder);
-        city_fills.push_back(fill);
+    const auto &cities = scenario.GetCities();
+    city_images.reserve(cities.size());
+    for (const auto &city : cities) {
+        city_images.emplace_back(context.world, city.position);
     }
 
     money_label = context.world.CreateEntity();
@@ -299,9 +242,7 @@ void MarchingOrdersClient::UpdateMoneyView(svanes::Registry &world) {
 void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
     const auto &cities = scenario.GetCities();
     for (std::size_t index = 0; index < cities.size(); ++index) {
-        const auto &owner = cities[index].owner;
-        world.GetComponent<svanes::SolidShape>(city_fills[index]).color =
-            owner ? TeamColor(*owner) : kUnclaimedCityColor;
+        city_images[index].SetOwner(world, cities[index].owner);
     }
 }
 

@@ -1,4 +1,5 @@
 #include "FogOfWar.hpp"
+#include "../city.hpp"
 #include "../scenario.hpp"
 
 #include <svanes/render/texture_manager.hpp>
@@ -12,9 +13,6 @@ namespace marching_orders {
 
 // Fog opacity at a sample that lies outside friendly sight.
 constexpr std::uint8_t kFogOpacity = 144;
-
-// Sight radius of an owned city in world units.
-constexpr float kCitySightRadius = 40.0F;
 
 // Number of alpha samples along each edge of a fog atlas tile.
 constexpr std::int32_t kFogTilePixels = 16;

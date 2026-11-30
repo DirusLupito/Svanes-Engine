@@ -1,5 +1,6 @@
 #include "scenario.hpp"
 
+#include "supply_system.hpp"
 #include "utils/influence_map.hpp"
 
 #include <svanes/network/message_serialization.hpp>
@@ -42,29 +43,12 @@ constexpr std::size_t kUnitRecordBytes =
 constexpr std::size_t kTerritoryRecordBytes =
     2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
-// Influence contributed at the center of an owned city's stamp.
-constexpr float kCityControlStrength = 0.1F;
-
-// Maximum distance of a city's influence stamp in world units.
-constexpr float kCityControlRadius = 40.0F;
-
-// Currency paid by each owned city at each income tick.
-constexpr std::uint32_t kCityIncome = 10;
-
-// Simulation tics between city income payments.
-constexpr svanes::TicCount kIncomeInterval = svanes::TicsPerSecond;
-
 // Bytes occupied by one team's balance record in a snapshot.
 constexpr std::size_t kMoneyRecordBytes = 2 * sizeof(std::uint32_t);
 
 // Bytes occupied by one city's ownership record in a snapshot.
 constexpr std::size_t kCityRecordBytes =
     sizeof(std::uint8_t) + sizeof(std::uint32_t);
-
-// City positions in world coordinates, in the order shared by all peers.
-constexpr std::array<svanes::Vector2D, 3> kCityPositions{
-    svanes::Vector2D{-289.5F, -269.5F}, svanes::Vector2D{-209.5F, 220.5F},
-    svanes::Vector2D{120.5F, 360.5F}};
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -224,23 +208,19 @@ struct TeamControl {
  *
  * FIELDS:
  * - world contains the units' movement and physics components.
+ * - supply caches land connections to friendly cities.
  * - teams holds each team's control state, keyed by team ID.
  * - tics_until_stamp counts the simulation tics before influence is rebuilt.
  *   It starts at zero so the first simulation step includes a stamp pass.
  * - territory_elapsed_tics counts the simulation tics since territory was last
  *   updated.
- * - tics_until_income counts the simulation tics before cities next pay their
- *   owners.
- * - supplied marks control cells connected to a city of the cell owner's
- *   team, in row-major order.
  */
 struct Scenario::Simulation {
     svanes::Registry &world;
+    SupplySystem supply;
     std::map<std::uint32_t, TeamControl> teams;
     svanes::TicCount tics_until_stamp = 0;
     svanes::TicCount territory_elapsed_tics = 0;
-    svanes::TicCount tics_until_income = kIncomeInterval;
-    std::vector<std::uint8_t> supplied;
 };
 
 svanes::NetworkMessage PursueOrder::Encode() const {
@@ -342,20 +322,13 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
     territory_owners.resize(static_cast<std::size_t>(control.columns) *
                             control.rows);
 
-    for (const auto &position : kCityPositions) {
-        const auto cell = position - control.origin;
-        if (terrain.IsWaterAt(static_cast<std::int32_t>(std::floor(cell.x)),
-                              static_cast<std::int32_t>(std::floor(cell.y)))) {
-            throw std::runtime_error("City is placed on water.");
-        }
-        cities.push_back({.position = position, .owner = std::nullopt});
-    }
+    cities = CreateStartingCities(terrain);
 }
 
 Scenario::Scenario(const Terrain &terrain, svanes::Registry &world)
     : Scenario(terrain) {
-    simulation = std::make_unique<Simulation>(world);
-    simulation->supplied.resize(territory_owners.size(), 0);
+    simulation =
+        std::make_unique<Simulation>(world, SupplySystem{terrain, control});
 }
 
 Scenario::~Scenario() {
@@ -394,11 +367,10 @@ const ControlGrid &Scenario::GetControl() const { return control; }
 const std::vector<City> &Scenario::GetCities() const { return cities; }
 
 const std::map<std::uint32_t, std::uint32_t> &Scenario::GetMoney() const {
-    return money;
+    return economy.Balances();
 }
 
-const std::vector<Scenario::TerritoryOwnership> &
-Scenario::GetTerritoryOwners() const {
+const std::vector<TerritoryOwnership> &Scenario::GetTerritoryOwners() const {
     return territory_owners;
 }
 
@@ -407,8 +379,8 @@ float Scenario::GetTerritoryValue(std::uint32_t team, std::uint32_t x,
     return GetSimulation().teams.at(team).territory.ReadCell(x, y);
 }
 
-Scenario::TerritoryOwnership
-Scenario::GetTerritoryOwner(std::uint32_t x, std::uint32_t y) const {
+TerritoryOwnership Scenario::GetTerritoryOwner(std::uint32_t x,
+                                               std::uint32_t y) const {
     if (x >= control.columns || y >= control.rows) {
         throw std::out_of_range("Territory cell is outside the grid.");
     }
@@ -416,29 +388,16 @@ Scenario::GetTerritoryOwner(std::uint32_t x, std::uint32_t y) const {
 }
 
 bool Scenario::IsSupplied(std::uint32_t team, svanes::Vector2D position) const {
-    const auto &server = GetSimulation();
-    const auto cell = terrain.CellAt(position);
-    if (!cell || terrain.IsWaterAt(cell->first, cell->second)) {
-        return false;
-    }
-    const auto x = static_cast<std::uint32_t>(cell->first) / control.cell_size;
-    const auto y = static_cast<std::uint32_t>(cell->second) / control.cell_size;
-    const auto index = static_cast<std::size_t>(y) * control.columns + x;
-    const auto &owner = territory_owners[index];
-    return owner.team == team && !owner.contested &&
-           server.supplied[index] != 0;
+    return GetSimulation().supply.IsSupplied(territory_owners, team, position);
 }
 
 bool Scenario::AssignStartingCity(std::uint32_t team) {
     auto &server = GetSimulation();
-    const auto city = std::ranges::find_if(
-        cities, [](const City &candidate) { return !candidate.owner; });
-    if (city == cities.end()) {
+    if (!ClaimStartingCity(cities, team)) {
         return false;
     }
-    city->owner = team;
     server.teams.try_emplace(team, control);
-    money.try_emplace(team, 0);
+    economy.RegisterTeam(team);
     UpdateSupply();
     return true;
 }
@@ -499,16 +458,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     server.territory_elapsed_tics += delta_tics;
 
     // Income goes to the owners at the start of the step, before captures.
-    const bool pay = delta_tics >= server.tics_until_income;
-    server.tics_until_income =
-        pay ? kIncomeInterval : server.tics_until_income - delta_tics;
-    if (pay) {
-        for (const auto &city : cities) {
-            if (city.owner) {
-                money[*city.owner] += kCityIncome;
-            }
-        }
-    }
+    economy.Advance(cities, delta_tics);
 
     // Fade influence once per step and check whether a stamp is due.
     for (auto &[team, state] : server.teams) {
@@ -589,63 +539,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
 
 void Scenario::UpdateSupply() {
     auto &server = GetSimulation();
-    auto &supplied = server.supplied;
-    std::fill(supplied.begin(), supplied.end(), 0);
-    std::vector<std::size_t> pending;
-    pending.reserve(supplied.size());
-    const auto position = [&](std::size_t cell) {
-        return svanes::Vector2D{
-            control.origin.x +
-                (cell % control.columns + 0.5F) * control.cell_size,
-            control.origin.y +
-                (cell / control.columns + 0.5F) * control.cell_size};
-    };
-    // An owned city supplies its cell if it can reach the center over land
-    // and the cell belongs to the same team.
-    for (const auto &city : cities) {
-        if (!city.owner) {
-            continue;
-        }
-        const auto cell = (city.position - control.origin) /
-                          static_cast<float>(control.cell_size);
-        const auto x = static_cast<std::uint32_t>(std::floor(cell.x));
-        const auto y = static_cast<std::uint32_t>(std::floor(cell.y));
-        const auto index = static_cast<std::size_t>(y) * control.columns + x;
-        const auto &owner = territory_owners[index];
-        if (supplied[index] || owner.contested || owner.team != city.owner ||
-            !terrain.CanTraverse(city.position, position(index), false)) {
-            continue;
-        }
-        supplied[index] = 1;
-        pending.push_back(index);
-    }
-
-    // Extend supply through same-team, uncontested cells linked by land.
-    for (std::size_t cursor = 0; cursor < pending.size(); ++cursor) {
-        const auto cell = pending[cursor];
-        const auto visit = [&](std::size_t next) {
-            const auto &owner = territory_owners[next];
-            if (supplied[next] || owner.contested ||
-                owner.team != territory_owners[cell].team ||
-                !terrain.CanTraverse(position(cell), position(next), false)) {
-                return;
-            }
-            supplied[next] = 1;
-            pending.push_back(next);
-        };
-        if (cell % control.columns != 0) {
-            visit(cell - 1);
-        }
-        if (cell % control.columns + 1 < control.columns) {
-            visit(cell + 1);
-        }
-        if (cell >= control.columns) {
-            visit(cell - control.columns);
-        }
-        if (cell + control.columns < supplied.size()) {
-            visit(cell + control.columns);
-        }
-    }
+    server.supply.Rebuild(territory_owners, cities);
     for (auto &[id, state] : units) {
         auto &unit = server.world.GetComponent<Unit>(id);
         const auto &pose = server.world.GetComponent<svanes::Transform>(id);
@@ -661,9 +555,7 @@ void Scenario::CaptureCities() {
         const auto ownership =
             GetTerritoryOwner(static_cast<std::uint32_t>(std::floor(cell.x)),
                               static_cast<std::uint32_t>(std::floor(cell.y)));
-        if (ownership.team) {
-            city.owner = ownership.team;
-        }
+        city.Capture(ownership.team);
     }
 }
 
@@ -712,6 +604,7 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         throw std::length_error("Too many units for a scenario snapshot.");
     }
 
+    const auto &money = economy.Balances();
     svanes::MessageWriter writer;
     writer.WriteUint32(static_cast<std::uint32_t>(units.size()));
     writer.WriteUint32(static_cast<std::uint32_t>(money.size()));
@@ -835,7 +728,7 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
         }
     }
 
-    money.swap(received_money);
+    economy.ReplaceBalances(std::move(received_money));
     cities.swap(received_cities);
     territory_owners.swap(owners);
     units.swap(received);
