@@ -156,20 +156,21 @@ static bool IsUnitVisible(const ControlGrid &control,
 FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,
                     const std::map<svanes::Entity, UnitState> &units,
-                    const std::vector<City> &cities, std::uint32_t team) {
+                    const std::vector<City> &cities,
+                    std::optional<std::uint32_t> team) {
     FogOfWarView view;
     view.visible_cells.resize(static_cast<std::size_t>(control.columns) *
                               control.rows);
 
     // Figure out which cells are visible to us.
     for (const auto &[id, unit] : units) {
-        if (unit.team == team && unit.current_health > 0.0F) {
+        if ((!team || unit.team == *team) && unit.current_health > 0.0F) {
             StampSight(control, {unit.transform.x, unit.transform.y},
                        RulesFor(unit.type).sight_radius, view.visible_cells);
         }
     }
     for (const auto &city : cities) {
-        if (city.owner == team) {
+        if (city.owner && (!team || city.owner == team)) {
             StampSight(control, city.position, kCitySightRadius,
                        view.visible_cells);
         }
@@ -177,7 +178,7 @@ ComputeFogOfWarView(const ControlGrid &control,
 
     // Given the visible cells, find which enemy units are visible to us.
     for (const auto &[id, unit] : units) {
-        if (unit.team != team &&
+        if ((!team || unit.team != *team) &&
             IsUnitVisible(control, view.visible_cells, unit)) {
             view.visible_enemies.insert(id);
         }

@@ -70,6 +70,10 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
             }
             case OrderType::Spawn: {
                 const auto order = SpawnOrder::Decode(input.message);
+                if (spectators.contains(input.client)) {
+                    throw std::invalid_argument(
+                        "Spectators cannot spawn units.");
+                }
 
                 // The sender's client ID determines which team owns the unit.
                 scenario->SpawnUnit(order.position, order.type, input.client);

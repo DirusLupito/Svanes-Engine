@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <span>
 #include <unordered_set>
 #include <vector>
@@ -25,6 +26,7 @@ struct City;
  * FIELDS:
  * - visible_cells marks each control cell visible or hidden in row-major order.
  * - visible_enemies holds the IDs of enemy units centered in visible cells.
+ *   Without a team, it holds every unit centered in a visible cell.
  */
 struct FogOfWarView {
     std::vector<std::uint8_t> visible_cells;
@@ -33,18 +35,21 @@ struct FogOfWarView {
 
 /**
  * Combines the sight circles of a team's living units and owned cities.
+ * Without a team, every living unit and owned city grants sight.
  *
  * @param control The grid that defines cell positions and dimensions.
  * @param units The current unit roster, keyed by entity ID.
  * @param cities The match's cities and their owners.
- * @param team The local team's ID.
+ * @param team The local team's ID, or empty to combine the sight of every
+ * team.
  *
  * @return The cells and enemy units visible to the team.
  */
 FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,
                     const std::map<svanes::Entity, UnitState> &units,
-                    const std::vector<City> &cities, std::uint32_t team);
+                    const std::vector<City> &cities,
+                    std::optional<std::uint32_t> team);
 
 /**
  * Creates a fog tile map whose tile corners line up with control cell centers.

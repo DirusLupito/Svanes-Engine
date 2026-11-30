@@ -239,8 +239,9 @@ void MarchingOrdersClient::UpdateCamera(
 void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     const auto &units = scenario.GetUnits();
     const auto &control = scenario.GetControl();
-    const auto fog_view =
-        ComputeFogOfWarView(control, units, scenario.GetCities(), client_id);
+    const auto fog_view = ComputeFogOfWarView(
+        control, units, scenario.GetCities(),
+        spectator ? std::nullopt : std::optional{client_id});
     auto &fog = world.GetComponent<svanes::TileMap>(fog_map_entity);
     UpdateFogTiles(fog, control, fog_view.visible_cells);
 
@@ -373,6 +374,12 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         scenario.ApplySnapshot(messages.back());
         UpdateScenarioView(context.world);
     }
+    if (context.input.WasPressed(svanes::Key::Escape)) {
+        quit = true;
+    }
+    if (spectator) {
+        return;
+    }
 
     const auto mouse = context.input.MousePosition();
     const auto position =
@@ -413,9 +420,6 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
                 context.network.Send(order.Encode());
             }
         }
-    }
-    if (context.input.WasPressed(svanes::Key::Escape)) {
-        quit = true;
     }
 }
 
