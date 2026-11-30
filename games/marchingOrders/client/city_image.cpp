@@ -13,29 +13,31 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <numbers>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace marching_orders {
 
 namespace {
 
-// Side length of the world-space area sampled by the settlement texture.
-constexpr float kFootprintSize = 24.0F;
-
-// Texels per side, with one texel centered on the city.
-constexpr std::int32_t kFootprintTexels = 73;
+// World units covered by each texel in the settlement texture.
+constexpr float kTexelSize = 24.0F / 73.0F;
 
 // Number of land texels a settlement tries to claim.
-constexpr std::int32_t kTargetTexels = 3200;
+constexpr std::int32_t kTargetTexels = 32000;
 
 // Maximum number of texels claimed before restarting a walk.
 constexpr std::int32_t kWalkSteps = 12;
 
-// Offsets to the four side-adjacent texels in a row-major texture.
-constexpr std::array kNeighborOffsets{-kFootprintTexels, -1, 1,
-                                      kFootprintTexels};
+// Column and row of a texel relative to the city center.
+using Texel = std::pair<std::int32_t, std::int32_t>;
+
+// Offsets for the four directions a walk can take.
+constexpr std::array<Texel, 4> kNeighborOffsets{
+    {{0, -1}, {-1, 0}, {1, 0}, {0, 1}}};
 
 // Darkest shade in the settlement palette.
 constexpr svanes::Color kDeepUrbanColor{34, 29, 26};
@@ -49,8 +51,8 @@ constexpr svanes::Color kUnclaimedCityColor{229, 217, 192};
 // Outline color of the overview marker.
 constexpr svanes::Color kMarkerOutlineColor{28, 23, 20};
 
-// Draw order of the footprint between territory outlines and fog.
-constexpr svanes::ZOrder kFootprintZOrder{2};
+// Draw order of the city footprint between the terrain and territory lines.
+constexpr svanes::ZOrder kFootprintZOrder{1};
 
 // Draw order of the overview outline above fog. The fill draws one layer up.
 constexpr std::int32_t kMarkerOutlineZOrder = 8;
@@ -61,10 +63,13 @@ constexpr float kMarkerOutlinePixels = 10.0F;
 // Side length of the rotated square filling the overview marker, in pixels.
 constexpr float kMarkerFillPixels = 6.5F;
 
-// Projected footprint width in pixels at which the marker starts fading.
+// World-space reference length used to measure zoom for the marker fade.
+constexpr float kMarkerReferenceSize = 24.0F;
+
+// Projected reference length in pixels at which the marker starts fading.
 constexpr float kMarkerFadeStart = 24.0F;
 
-// Projected footprint width in pixels at which the marker finishes fading.
+// Projected reference length in pixels at which the marker finishes fading.
 constexpr float kMarkerFadeEnd = 42.0F;
 
 // Fractional opacity that keeps the owner readable at close zoom.
@@ -88,15 +93,26 @@ svanes::Color MixColors(svanes::Color low, svanes::Color high, float fraction) {
 }
 
 /**
+ * Holds a settlement texture and its placement relative to the city center.
+ *
+ * FIELDS:
+ * - image contains the cropped footprint and its transparent border.
+ * - geometry places the cropped texture in world units relative to the city.
+ */
+struct CityFootprint {
+    svanes::ImageData image;
+    svanes::Rectangle2D geometry;
+};
+
+/**
  * Grows a settlement texture with short walks through connected land.
  *
  * @param terrain The map that determines which texels the walk can enter.
  * @param position The city center in world coordinates.
  *
- * @return An RGBA image with transparent texels outside the claimed area.
+ * @return An RGBA image cropped to the claimed area and its local bounds.
  */
-svanes::ImageData MakeFootprint(const Terrain &terrain,
-                                svanes::Vector2D position) {
+CityFootprint MakeFootprint(const Terrain &terrain, svanes::Vector2D position) {
 
     // The approach: Starting from the city center, take a short random walk
     // through land texels. When the walk gets stuck, or after a set number of
@@ -114,69 +130,47 @@ svanes::ImageData MakeFootprint(const Terrain &terrain,
         return std::uniform_int_distribution<std::size_t>{0, count - 1}(random);
     };
 
-    std::array<bool, kFootprintTexels * kFootprintTexels> available{};
-    const auto middle = kFootprintTexels / 2;
-    const float texel_size = kFootprintSize / kFootprintTexels;
+    const auto is_land = [&](Texel texel) {
+        const auto [x, y] = texel;
+        const auto cell = terrain.CellAt(
+            position + svanes::Vector2D{x * kTexelSize, y * kTexelSize});
+        return cell && !terrain.IsWaterAt(cell->first, cell->second);
+    };
 
-    // Mark only land texels as available for the walk. Water and positions
-    // outside the map are excluded. Leave the outer ring clear so that every
-    // neighbor of a claimed texel is within the texture.
-    for (std::int32_t y = 1; y < kFootprintTexels - 1; ++y) {
-        for (std::int32_t x = 1; x < kFootprintTexels - 1; ++x) {
-            const svanes::Vector2D offset{(x - middle) * texel_size,
-                                          (y - middle) * texel_size};
-            const auto cell = terrain.CellAt(position + offset);
-            available[y * kFootprintTexels + x] =
-                cell && !terrain.IsWaterAt(cell->first, cell->second);
-        }
+    const auto budget = static_cast<std::size_t>(std::max(kTargetTexels, 0));
+    const Texel center{};
+    if (budget == 0 || !is_land(center)) {
+        return {.image = {.width = 1, .height = 1, .rgba_pixels = {0, 0, 0, 0}},
+                .geometry = {.width = kTexelSize, .height = kTexelSize}};
     }
 
-    svanes::ImageData image{.width = kFootprintTexels,
-                            .height = kFootprintTexels};
-    image.rgba_pixels.resize(available.size() * 4);
-    const auto center = middle * kFootprintTexels + middle;
-    if (!available[center]) {
-        return image;
-    }
+    // Keep each texel's claim order for shading after the walk.
+    std::map<Texel, std::size_t> claimed;
 
     // Track claimed texels as places to restart the walk. Remove them as we
     // discover that all their neighbors are blocked or already claimed.
-    std::vector<std::int32_t> frontier;
-    frontier.reserve(kTargetTexels);
-    std::int32_t claimed = 0;
-    const auto claim = [&](std::int32_t texel) {
-        // Color each texel when the walk claims it. Start dark and get
-        // lighter as the remaining size budget runs down.
-        const float progress =
-            static_cast<float>(claimed) / (kTargetTexels - 1);
-        const auto color =
-            MixColors(kDeepUrbanColor, kLightUrbanColor, progress);
-        const auto pixel = texel * 4;
-        image.rgba_pixels[pixel] = color.red;
-        image.rgba_pixels[pixel + 1] = color.green;
-        image.rgba_pixels[pixel + 2] = color.blue;
-        image.rgba_pixels[pixel + 3] = color.alpha;
-        // Add the texel to the frontier and take it out of the step candidates.
-        available[texel] = false;
+    std::vector<Texel> frontier;
+    const auto claim = [&](Texel texel) {
+        claimed.emplace(texel, claimed.size());
         frontier.push_back(texel);
-        ++claimed;
     };
 
     // Start at the city center and grow until the size budget is used up or
     // the frontier runs out of restart points.
     claim(center);
-    while (claimed < kTargetTexels && !frontier.empty()) {
+    while (claimed.size() < budget && !frontier.empty()) {
         // Jump to a random part of the frontier for a walk of up to kWalkSteps.
         const auto restart = choose(frontier.size());
         auto current = frontier[restart];
         std::int32_t steps = 0;
-        for (; steps < kWalkSteps && claimed < kTargetTexels; ++steps) {
+        for (; steps < kWalkSteps && claimed.size() < budget; ++steps) {
             // Only unclaimed land neighbors can be candidates for this step.
-            std::array<std::int32_t, kNeighborOffsets.size()> candidates;
+            // Water and positions outside the map are excluded.
+            std::array<Texel, kNeighborOffsets.size()> candidates;
             std::size_t count = 0;
-            for (const auto offset : kNeighborOffsets) {
-                const auto neighbor = current + offset;
-                if (available[neighbor]) {
+            for (const auto &[dx, dy] : kNeighborOffsets) {
+                const Texel neighbor{current.first + dx, current.second + dy};
+                if (!claimed.contains(neighbor) && is_land(neighbor)) {
                     candidates[count++] = neighbor;
                 }
             }
@@ -194,7 +188,41 @@ svanes::ImageData MakeFootprint(const Terrain &terrain,
             frontier.pop_back();
         }
     }
-    return image;
+
+    // Size the city texture to the texels claimed by the walk, with a
+    // one-texel transparent border.
+    const auto left = claimed.begin()->first.first - 1;
+    const auto right = claimed.rbegin()->first.first + 1;
+    const auto [topmost, bottommost] = std::ranges::minmax_element(
+        claimed, {}, [](const auto &entry) { return entry.first.second; });
+    const auto top = topmost->first.second - 1;
+    const auto bottom = bottommost->first.second + 1;
+    const auto width = right - left + 1;
+    const auto height = bottom - top + 1;
+    CityFootprint footprint{
+        .image = {.width = width, .height = height},
+        .geometry = {.x = (left + right) * 0.5F * kTexelSize,
+                     .y = (top + bottom) * 0.5F * kTexelSize,
+                     .width = width * kTexelSize,
+                     .height = height * kTexelSize}};
+    footprint.image.rgba_pixels.resize(static_cast<std::size_t>(width) *
+                                       height * 4);
+
+    for (const auto &[texel, order] : claimed) {
+        // Start dark and get lighter as the remaining size budget runs down.
+        const float progress =
+            static_cast<float>(order) / std::max<std::size_t>(budget - 1, 1);
+        const auto color =
+            MixColors(kDeepUrbanColor, kLightUrbanColor, progress);
+        const auto [x, y] = texel;
+        const auto pixel =
+            (static_cast<std::size_t>(y - top) * width + (x - left)) * 4;
+        footprint.image.rgba_pixels[pixel] = color.red;
+        footprint.image.rgba_pixels[pixel + 1] = color.green;
+        footprint.image.rgba_pixels[pixel + 2] = color.blue;
+        footprint.image.rgba_pixels[pixel + 3] = color.alpha;
+    }
+    return footprint;
 }
 
 /**
@@ -228,15 +256,14 @@ svanes::Entity CreateMarkerLayer(svanes::Registry &world,
 
 CityImage::CityImage(svanes::Registry &world, svanes::TextureManager &textures,
                      const Terrain &terrain, svanes::Vector2D position) {
-    const auto texture =
-        textures.CreateTexture(MakeFootprint(terrain, position));
+    const auto footprint_image = MakeFootprint(terrain, position);
+    const auto texture = textures.CreateTexture(footprint_image.image);
     const auto footprint = world.CreateEntity();
     world.AddComponent<svanes::Transform>(
         footprint, svanes::Transform{.x = position.x, .y = position.y});
     world.AddComponent<svanes::Sprite>(
         footprint, svanes::Sprite{.texture = texture,
-                                  .geometry = {.width = kFootprintSize,
-                                               .height = kFootprintSize}});
+                                  .geometry = footprint_image.geometry});
     world.AddComponent<svanes::ZOrder>(footprint, kFootprintZOrder);
 
     marker_outline = CreateMarkerLayer(world, position, kMarkerOutlineColor,
@@ -257,7 +284,7 @@ void CityImage::SetOwner(svanes::Registry &world,
 void CityImage::UpdateZoom(svanes::Registry &world,
                            const svanes::Camera2D &camera) const {
     const float pixels_per_unit = camera.zoom * camera.Scale();
-    const float projected_size = kFootprintSize * pixels_per_unit;
+    const float projected_size = kMarkerReferenceSize * pixels_per_unit;
     const float detail = std::clamp((projected_size - kMarkerFadeStart) /
                                         (kMarkerFadeEnd - kMarkerFadeStart),
                                     0.0F, 1.0F);

@@ -315,7 +315,7 @@ void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
         if (created) {
             line->second = world.CreateEntity();
             world.AddComponent<svanes::Transform>(line->second);
-            world.AddComponent<svanes::ZOrder>(line->second, svanes::ZOrder{1});
+            world.AddComponent<svanes::ZOrder>(line->second, svanes::ZOrder{2});
         }
         world.AddComponent<svanes::SolidShape>(
             line->second, svanes::SolidShape{.color = TeamColor(team),
