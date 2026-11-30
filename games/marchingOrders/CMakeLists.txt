@@ -26,6 +26,8 @@ add_executable(svanes_game_marching_orders
     client/terrain_image.hpp
     client/unit_image.cpp
     client/unit_image.hpp
+    client/unit_selection.cpp
+    client/unit_selection.hpp
     units/armor.cpp
     units/field_artillery.cpp
     units/infantry.cpp

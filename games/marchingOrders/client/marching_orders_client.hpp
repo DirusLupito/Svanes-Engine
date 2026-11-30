@@ -2,13 +2,13 @@
 
 #include "../scenario.hpp"
 #include "unit_image.hpp"
+#include "unit_selection.hpp"
 
 #include <svanes/entity.hpp>
 #include <svanes/network/clientserver/IClient.hpp>
 
 #include <cstdint>
 #include <map>
-#include <optional>
 
 namespace marching_orders {
 
@@ -92,8 +92,8 @@ private:
     // Local unit images keyed by the unit IDs used in orders and snapshots.
     std::map<svanes::Entity, UnitImage> unit_images;
 
-    // Server entity ID of the unit selected for orders, if any.
-    std::optional<svanes::Entity> selected_unit;
+    // The client's selection gestures and highlighted units.
+    UnitSelection selection;
 
     // The type requested by the next spawn, starting with infantry.
     UnitType next_spawn_type = UnitType::Infantry;
