@@ -22,6 +22,8 @@ add_executable(svanes_game_marching_orders
     client/FogOfWar.hpp
     client/marching_orders_client.cpp
     client/marching_orders_client.hpp
+    client/move_formation.cpp
+    client/move_formation.hpp
     client/terrain_image.cpp
     client/terrain_image.hpp
     client/unit_image.cpp

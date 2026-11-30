@@ -259,7 +259,7 @@ public:
      * @return True if the unit exists and received the order.
      *
      * @throws std::invalid_argument if the unit exists and the destination
-     * is nonfinite, outside the map, or on terrain the unit cannot enter.
+     * is nonfinite or outside the map.
      * @throws std::logic_error if called on a client scenario.
      */
     bool MoveUnit(const MoveOrder &order);

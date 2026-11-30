@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace svanes {
 struct ClientFrameContext;
@@ -19,7 +21,7 @@ class UnitImage;
 struct UnitState;
 
 /**
- * Manages selection gestures and highlights the selected unit.
+ * Manages selection gestures and highlights selected units.
  */
 class UnitSelection {
 public:
@@ -32,7 +34,8 @@ public:
     void Initialize(svanes::Registry &world);
 
     /**
-     * Clears the selection if the local player can no longer control the unit.
+     * Removes units from the selection when the local player can no longer
+     * control them.
      *
      * @param world The registry containing the unit symbols.
      * @param units The current scenario roster.
@@ -44,9 +47,8 @@ public:
                std::map<svanes::Entity, UnitImage> &images, std::uint32_t team);
 
     /**
-     * Tracks a selection gesture and updates the selected unit on release.
-     * A drag selects the first friendly unit whose center lies inside the box,
-     * in ascending server entity ID order.
+     * Tracks a selection gesture and updates the selection on release.
+     * A drag selects friendly units whose centers lie inside the box.
      *
      * @param context The input, camera, and registry for this frame.
      * @param units The current scenario roster.
@@ -60,24 +62,24 @@ public:
                 svanes::Vector2D position);
 
     /**
-     * Retrieves the unit in the current selection.
+     * Retrieves the units in the current selection.
      *
-     * @return The selected server entity ID, or an empty optional if the
-     * selection is empty.
+     * @return The server entity IDs in ascending order. The span is valid
+     * until the selection changes or is destroyed.
      */
-    std::optional<svanes::Entity> SelectedUnit() const;
+    std::span<const svanes::Entity> SelectedUnits() const;
 
 private:
     /**
-     * Replaces the selected unit and updates the affected highlights.
+     * Replaces the selection and updates the affected highlights.
      *
      * @param world The registry containing the unit symbols.
      * @param images The symbols currently displayed on the map.
-     * @param unit The unit to highlight, or an empty optional to clear it.
+     * @param units The units to highlight, in ascending server entity ID order.
      */
-    void SetSelectedUnit(svanes::Registry &world,
-                         std::map<svanes::Entity, UnitImage> &images,
-                         std::optional<svanes::Entity> unit);
+    void SetSelectedUnits(svanes::Registry &world,
+                          std::map<svanes::Entity, UnitImage> &images,
+                          std::vector<svanes::Entity> units);
 
     /**
      * Updates the fill and outline of the selection box.
@@ -103,8 +105,8 @@ private:
         bool dragging = false;
     };
 
-    // Server entity ID of the highlighted unit, if any.
-    std::optional<svanes::Entity> selected_unit;
+    // Server entity IDs of the highlighted units, in ascending order.
+    std::vector<svanes::Entity> selected_units;
 
     // The current left-button selection gesture, if any.
     std::optional<SelectionDrag> selection_drag;

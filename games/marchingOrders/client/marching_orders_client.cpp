@@ -1,5 +1,6 @@
 #include "marching_orders_client.hpp"
 #include "FogOfWar.hpp"
+#include "move_formation.hpp"
 #include "terrain_image.hpp"
 
 #include <svanes/camera2d.hpp>
@@ -260,8 +261,8 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         next_spawn_type =
             static_cast<UnitType>(next % std::to_underlying(UnitType::Count));
     }
-    if (const auto selected = selection.SelectedUnit();
-        context.network.IsConnected() && selected &&
+    if (const auto selected = selection.SelectedUnits();
+        context.network.IsConnected() && !selected.empty() &&
         context.input.WasMouseButtonPressed(svanes::MouseButton::Right)) {
         std::optional<svanes::Entity> target;
         for (const auto &[id, image] : unit_images) {
@@ -272,14 +273,17 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             }
         }
         if (target) {
-            if (units.at(*selected).type == UnitType::Infantry) {
-                const PursueOrder order{.unit = *selected, .target = *target};
-                context.network.Send(order.Encode());
+            for (const auto id : selected) {
+                if (SupportsDirectCombat(units.at(id).type)) {
+                    const PursueOrder order{.unit = id, .target = *target};
+                    context.network.Send(order.Encode());
+                }
             }
         } else {
-            const MoveOrder order{.unit = *selected,
-                                  .destination = {position.x, position.y}};
-            context.network.Send(order.Encode());
+            for (const auto &order :
+                 MakeFormationMoveOrders(selected, {position.x, position.y})) {
+                context.network.Send(order.Encode());
+            }
         }
     }
     if (context.input.WasPressed(svanes::Key::Escape)) {

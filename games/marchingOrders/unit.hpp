@@ -96,6 +96,14 @@ struct UnitRules {
 const UnitRules &RulesFor(UnitType type);
 
 /**
+ * Reports whether a unit type uses direct combat behavior.
+ *
+ * @param type The kind of unit to check.
+ * @return True if this type can engage targets using direct combat.
+ */
+bool SupportsDirectCombat(UnitType type);
+
+/**
  * Represents a single unit on the map. The unit class provides base
  * functionality. Specific unit types will add their own specialized
  * functionality.
@@ -120,12 +128,13 @@ public:
 
     /**
      * Issues a move order and clears the unit's current combat target.
+     * The unit stops if the route reaches terrain it cannot enter.
      *
      * @param world The registry containing the unit's movement components.
      * @param position The destination in world coordinates.
      *
-     * @throws std::invalid_argument if the destination is nonfinite, outside
-     * the map, or on terrain the unit cannot enter.
+     * @throws std::invalid_argument if the destination is nonfinite or
+     * outside the map.
      */
     void SetDestination(svanes::Registry &world, svanes::Vector2D position);
 

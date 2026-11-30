@@ -44,13 +44,16 @@ void UnitSelection::Prune(svanes::Registry &world,
                           const std::map<svanes::Entity, UnitState> &units,
                           std::map<svanes::Entity, UnitImage> &images,
                           std::uint32_t team) {
-    if (!selected_unit) {
-        return;
-    }
-    const auto unit = units.find(*selected_unit);
-    if (unit == units.end() || unit->second.team != team) {
-        SetSelectedUnit(world, images, std::nullopt);
-    }
+    std::erase_if(selected_units, [&](svanes::Entity id) {
+        const auto unit = units.find(id);
+        if (unit != units.end() && unit->second.team == team) {
+            return false;
+        }
+        if (const auto image = images.find(id); image != images.end()) {
+            image->second.SetSelected(world, false);
+        }
+        return true;
+    });
 }
 
 void UnitSelection::ShowBox(const svanes::ClientFrameContext &context,
@@ -121,14 +124,13 @@ void UnitSelection::Update(const svanes::ClientFrameContext &context,
         return;
     }
 
-    std::optional<svanes::Entity> selection;
+    std::vector<svanes::Entity> selection;
     if (drag.dragging) {
         for (const auto &[id, unit] : units) {
             if (unit.team == team &&
                 std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
                 std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {
-                selection = id;
-                break;
+                selection.push_back(id);
             }
         }
     } else {
@@ -137,42 +139,37 @@ void UnitSelection::Update(const svanes::ClientFrameContext &context,
                 !image.Contains(context.world, position)) {
                 continue;
             }
-            // Clicking the selected unit again clears the selection.
-            if (selected_unit != id) {
-                selection = id;
+            // Clicking the only selected unit clears the selection.
+            if (selected_units.size() != 1 || selected_units.front() != id) {
+                selection.push_back(id);
             }
             break;
         }
     }
-    SetSelectedUnit(context.world, images, selection);
+    SetSelectedUnits(context.world, images, std::move(selection));
     selection_drag.reset();
     context.world.RemoveComponent<svanes::SolidShape>(box_fill);
     context.world.RemoveComponent<svanes::SolidShape>(box_outline);
 }
 
-void UnitSelection::SetSelectedUnit(svanes::Registry &world,
-                                    std::map<svanes::Entity, UnitImage> &images,
-                                    std::optional<svanes::Entity> unit) {
-    if (unit == selected_unit) {
-        return;
-    }
-
-    if (selected_unit) {
-        if (const auto image = images.find(*selected_unit);
-            image != images.end()) {
-            image->second.SetSelected(world, false);
+void UnitSelection::SetSelectedUnits(
+    svanes::Registry &world, std::map<svanes::Entity, UnitImage> &images,
+    std::vector<svanes::Entity> units) {
+    for (const auto id : selected_units) {
+        if (!std::ranges::binary_search(units, id)) {
+            images.at(id).SetSelected(world, false);
         }
     }
-
-    if (unit) {
-        images.at(*unit).SetSelected(world, true);
+    for (const auto id : units) {
+        if (!std::ranges::binary_search(selected_units, id)) {
+            images.at(id).SetSelected(world, true);
+        }
     }
-
-    selected_unit = unit;
+    selected_units = std::move(units);
 }
 
-std::optional<svanes::Entity> UnitSelection::SelectedUnit() const {
-    return selected_unit;
+std::span<const svanes::Entity> UnitSelection::SelectedUnits() const {
+    return selected_units;
 }
 
 } // namespace marching_orders

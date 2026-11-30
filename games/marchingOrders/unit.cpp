@@ -87,8 +87,7 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
 }
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
-    const auto cell = CellAt(terrain, position);
-    if (!cell || !CanOccupy(cell->first, cell->second)) {
+    if (!CellAt(terrain, position)) {
         throw std::invalid_argument(
             "Unit cannot enter the requested destination.");
     }
@@ -240,16 +239,21 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
     UpdateVelocity(world);
 }
 
-void Unit::UpdateCombat(svanes::Registry &world) {
+bool SupportsDirectCombat(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
     case UnitType::MechanizedInfantry:
     case UnitType::Armor:
     case UnitType::Recon:
-        UpdateDirectCombat(world);
-        break;
+        return true;
     default:
-        break;
+        return false;
+    }
+}
+
+void Unit::UpdateCombat(svanes::Registry &world) {
+    if (SupportsDirectCombat(type)) {
+        UpdateDirectCombat(world);
     }
 }
 
