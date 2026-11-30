@@ -38,6 +38,9 @@ constexpr std::size_t kUnitRecordBytes =
 constexpr std::size_t kTerritoryRecordBytes =
     2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
+constexpr float kCityControlStrength = 0.1F;
+constexpr float kCityControlRadius = 40.0F;
+
 constexpr std::size_t kCityRecordBytes =
     sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
@@ -459,6 +462,16 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         for (auto &[team, state] : server.teams) {
             state.influence.Clear();
         }
+        for (const auto &city : cities) {
+            if (!city.owner) {
+                continue;
+            }
+            server.teams.at(*city.owner)
+                .influence.Stamp(
+                    city.position, kCityControlStrength, kCityControlRadius,
+                    MakeLandControlDecay(terrain, city.position, control.origin,
+                                         kCityControlRadius));
+        }
     }
 
     // Stamp from the accepted position after resolving each unit's movement.
@@ -507,6 +520,20 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     }
     UpdateTerritory(server.territory_elapsed_tics);
     server.territory_elapsed_tics = 0;
+    CaptureCities();
+}
+
+void Scenario::CaptureCities() {
+    for (auto &city : cities) {
+        const auto cell = (city.position - control.origin) /
+                          static_cast<float>(control.cell_size);
+        const auto ownership =
+            GetTerritoryOwner(static_cast<std::uint32_t>(std::floor(cell.x)),
+                              static_cast<std::uint32_t>(std::floor(cell.y)));
+        if (ownership.team) {
+            city.owner = ownership.team;
+        }
+    }
 }
 
 void Scenario::UpdateTerritory(svanes::TicCount elapsed_tics) {

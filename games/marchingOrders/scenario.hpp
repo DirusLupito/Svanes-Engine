@@ -359,6 +359,12 @@ private:
     const Simulation &GetSimulation() const;
     void UpdateTerritory(svanes::TicCount elapsed_tics);
 
+    /**
+     * Gives each city to the team that owns the territory cell under it. A
+     * city on an unowned or contested cell keeps its current owner.
+     */
+    void CaptureCities();
+
     // Terrain for the lifetime of the match.
     const Terrain &terrain;
 
