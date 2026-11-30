@@ -142,15 +142,15 @@ public:
 
     /**
      * Returns this unit's current hp points.
-     * 
+     *
      * @return This unit's current hp points
      */
     float GetCurrentHealth() const;
 
     /**
      * Returns this unit's current morale score
-     * 
-     * @return This unit's current morale score 
+     *
+     * @return This unit's current morale score
      */
     float GetMorale() const;
 
@@ -183,7 +183,7 @@ private:
 
     /**
      * Updates the unit's combat state, depending on its type.
-     * 
+     *
      * @param world The registry holding the unit having its state updated.
      */
     void UpdateInfantryCombat(svanes::Registry &world);

@@ -72,8 +72,9 @@ public:
     void SetPose(svanes::Registry &world, const svanes::Transform &pose);
 
     /**
-     * Updates unit health and morale bars according to the unit's current state.
-     * 
+     * Updates unit health and morale bars according to the unit's current
+     * state.
+     *
      * @param world The registry containing the unit
      * @param health_fraction The unit's current health / maximum health
      * @param morale_fraction The unit's current morale / maximum morale

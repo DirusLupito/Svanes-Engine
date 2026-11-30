@@ -160,7 +160,7 @@ ComputeFogOfWarView(const ControlGrid &control,
     FogOfWarView view;
     view.visible_cells.resize(static_cast<std::size_t>(control.columns) *
                               control.rows);
-    
+
     // Figure out which cells are visible to us.
     for (const auto &[id, unit] : units) {
         if (unit.team == team && unit.current_health > 0.0F) {

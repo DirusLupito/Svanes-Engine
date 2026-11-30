@@ -94,4 +94,4 @@ void Unit::UpdateInfantryCombat(svanes::Registry &world) {
     }
 }
 
-}
+} // namespace marching_orders

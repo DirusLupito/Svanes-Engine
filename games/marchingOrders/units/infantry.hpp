@@ -5,7 +5,7 @@
 namespace svanes {
 struct Color;
 struct CompositeShape2D;
-}
+} // namespace svanes
 
 namespace marching_orders {
 
