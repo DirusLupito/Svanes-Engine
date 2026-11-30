@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace marching_orders {
@@ -227,6 +228,19 @@ public:
      */
     const ControlGrid &GetControl() const;
 
+    struct TerritoryOwnership {
+        std::optional<std::uint32_t> team;
+        bool contested = false;
+
+        bool operator==(const TerritoryOwnership &) const = default;
+    };
+
+    const std::vector<TerritoryOwnership> &GetTerritoryOwners() const;
+    float GetTerritoryValue(std::uint32_t team, std::uint32_t x,
+                            std::uint32_t y) const;
+    TerritoryOwnership GetTerritoryOwner(std::uint32_t x,
+                                         std::uint32_t y) const;
+
     /**
      * Adds a unit to the server simulation.
      *
@@ -320,6 +334,9 @@ private:
      */
     Simulation &GetSimulation();
 
+    const Simulation &GetSimulation() const;
+    void UpdateTerritory(svanes::TicCount elapsed_tics);
+
     // Terrain for the lifetime of the match.
     const Terrain &terrain;
 
@@ -328,6 +345,8 @@ private:
 
     // Territorial control as reported to clients.
     ControlGrid control;
+
+    std::vector<TerritoryOwnership> territory_owners;
 
     // Movement and exact influence state owned by the authoritative peer.
     std::unique_ptr<Simulation> simulation;

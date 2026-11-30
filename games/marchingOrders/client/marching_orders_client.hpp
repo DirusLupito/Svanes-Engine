@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <map>
+#include <vector>
 
 namespace marching_orders {
 
@@ -86,6 +87,8 @@ private:
      */
     void UpdateScenarioView(svanes::Registry &world);
 
+    void UpdateTerritoryView(svanes::Registry &world);
+
     // Match state received from the server.
     Scenario scenario{Terrain::Get()};
 
@@ -103,6 +106,9 @@ private:
 
     // Entity that draws the teams' control overlay on the terrain.
     svanes::Entity control_map_entity{};
+
+    std::map<std::uint32_t, svanes::Entity> territory_lines;
+    std::vector<Scenario::TerritoryOwnership> rendered_territory;
 
     // Entity that darkens the map between neighboring visibility samples.
     svanes::Entity fog_map_entity{};

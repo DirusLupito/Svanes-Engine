@@ -84,6 +84,8 @@ public:
      */
     float ReadCell(std::uint32_t x, std::uint32_t y) const;
 
+    void SetCell(std::uint32_t x, std::uint32_t y, float value);
+
     /**
      * Accepts a world coordinate and queries the corresponding map cell.
      *

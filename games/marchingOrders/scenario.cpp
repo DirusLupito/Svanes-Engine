@@ -31,9 +31,15 @@ constexpr svanes::TicCount kControlStampInterval = svanes::TicsPerSecond / 16;
 // Minimum cell influence for each successive visible control tier.
 constexpr std::array kControlThresholds{0.25F, 0.625F, 1.25F, 2.25F, 4.0F};
 
+constexpr float kTerritoryCaptureRate = 10.0F;
+constexpr float kMaxTerritory = 100.0F;
+
 // Bytes occupied by one unit's record.
 constexpr std::size_t kUnitRecordBytes =
     2 * sizeof(std::uint32_t) + 5 * sizeof(float) + sizeof(UnitType);
+
+constexpr std::size_t kTerritoryRecordBytes =
+    2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -182,9 +188,12 @@ struct TeamControl {
     TeamControl(std::uint32_t team, const ControlGrid &control)
         : influence(control.columns, control.rows, control.cell_size,
                     control.origin),
+          territory(control.columns, control.rows, control.cell_size,
+                    control.origin),
           color(TeamColor(team)) {}
 
     InfluenceMap influence;
+    InfluenceMap territory;
     svanes::Color color;
 };
 
@@ -201,6 +210,7 @@ struct Scenario::Simulation {
     svanes::Registry &world;
     std::map<std::uint32_t, TeamControl> teams;
     svanes::TicCount tics_until_stamp = 0;
+    svanes::TicCount territory_elapsed_tics = 0;
 };
 
 svanes::NetworkMessage PursueOrder::Encode() const {
@@ -301,6 +311,7 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
     control.origin = {-0.5F * terrain.Width(), -0.5F * terrain.Height()};
     control.tiles.resize(static_cast<std::size_t>(control.columns) *
                          control.rows);
+    territory_owners.resize(control.tiles.size());
 }
 
 Scenario::Scenario(const Terrain &terrain, svanes::Registry &world)
@@ -327,11 +338,37 @@ Scenario::Simulation &Scenario::GetSimulation() {
 
 const Terrain &Scenario::GetTerrain() const { return terrain; }
 
+const Scenario::Simulation &Scenario::GetSimulation() const {
+    if (!simulation) {
+        throw std::logic_error(
+            "Only the server can access territory simulation state.");
+    }
+    return *simulation;
+}
+
 const std::map<svanes::Entity, UnitState> &Scenario::GetUnits() const {
     return units;
 }
 
 const ControlGrid &Scenario::GetControl() const { return control; }
+
+const std::vector<Scenario::TerritoryOwnership> &
+Scenario::GetTerritoryOwners() const {
+    return territory_owners;
+}
+
+float Scenario::GetTerritoryValue(std::uint32_t team, std::uint32_t x,
+                                  std::uint32_t y) const {
+    return GetSimulation().teams.at(team).territory.ReadCell(x, y);
+}
+
+Scenario::TerritoryOwnership
+Scenario::GetTerritoryOwner(std::uint32_t x, std::uint32_t y) const {
+    if (x >= control.columns || y >= control.rows) {
+        throw std::out_of_range("Territory cell is outside the grid.");
+    }
+    return territory_owners[static_cast<std::size_t>(y) * control.columns + x];
+}
 
 svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
                                    std::uint32_t team) {
@@ -385,6 +422,7 @@ bool Scenario::PursueUnit(const PursueOrder &order) {
 
 void Scenario::Advance(svanes::TicCount delta_tics) {
     auto &server = GetSimulation();
+    server.territory_elapsed_tics += delta_tics;
 
     // Fade influence once per step and check whether a stamp is due.
     for (auto &[team, state] : server.teams) {
@@ -444,6 +482,8 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     if (!stamp) {
         return;
     }
+    UpdateTerritory(server.territory_elapsed_tics);
+    server.territory_elapsed_tics = 0;
 
     // Each team's share of the influence determines the cell's color.
     // The total influence determines how opaque that color appears.
@@ -488,6 +528,44 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     }
 }
 
+void Scenario::UpdateTerritory(svanes::TicCount elapsed_tics) {
+    auto &server = GetSimulation();
+    const float capture =
+        kTerritoryCaptureRate *
+        (static_cast<float>(elapsed_tics) / svanes::TicsPerSecond);
+    for (std::uint32_t y = 0; y < control.rows; ++y) {
+        for (std::uint32_t x = 0; x < control.columns; ++x) {
+            TerritoryOwnership ownership;
+            float highest = 0.0F;
+            for (auto &[team, state] : server.teams) {
+                float opposing = 0.0F;
+                for (const auto &[other_team, other] : server.teams) {
+                    if (other_team != team) {
+                        opposing =
+                            std::max(opposing, other.influence.ReadCell(x, y));
+                    }
+                }
+                const float advantage =
+                    state.influence.ReadCell(x, y) - opposing;
+                const float value = std::clamp(state.territory.ReadCell(x, y) +
+                                                   advantage * capture,
+                                               0.0F, kMaxTerritory);
+                state.territory.SetCell(x, y, value);
+                if (value > highest) {
+                    highest = value;
+                    ownership.team = team;
+                    ownership.contested = false;
+                } else if (value > 0.0F && value == highest) {
+                    ownership.team.reset();
+                    ownership.contested = true;
+                }
+            }
+            territory_owners[static_cast<std::size_t>(y) * control.columns +
+                             x] = ownership;
+        }
+    }
+}
+
 svanes::NetworkMessage Scenario::MakeSnapshot() const {
     if (!std::in_range<std::uint32_t>(units.size())) {
         throw std::length_error("Too many units for a scenario snapshot.");
@@ -509,6 +587,11 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
     for (const auto tile : control.tiles) {
         writer.WriteUint16(tile);
     }
+    for (const auto &ownership : territory_owners) {
+        writer.WriteBool(ownership.team.has_value());
+        writer.WriteUint32(ownership.team.value_or(0));
+        writer.WriteBool(ownership.contested);
+    }
     return writer.Finish();
 }
 
@@ -520,7 +603,8 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
 
     svanes::MessageReader reader(message);
     const auto count = reader.ReadUint32();
-    const auto grid_bytes = control.tiles.size() * sizeof(std::uint16_t);
+    const auto grid_bytes =
+        control.tiles.size() * (sizeof(std::uint16_t) + kTerritoryRecordBytes);
     if (reader.Remaining() < grid_bytes ||
         reader.Remaining() - grid_bytes !=
             static_cast<std::uint64_t>(count) * kUnitRecordBytes) {
@@ -573,7 +657,23 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
         tiles.push_back(tile);
     }
 
+    std::vector<TerritoryOwnership> owners;
+    owners.reserve(territory_owners.size());
+    for (std::size_t index = 0; index < territory_owners.size(); ++index) {
+        const bool has_owner = reader.ReadBool();
+        const auto team = reader.ReadUint32();
+        const bool contested = reader.ReadBool();
+        if ((has_owner && contested) || (!has_owner && team != 0)) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains invalid territory ownership.");
+        }
+        owners.push_back(
+            {.team = has_owner ? std::optional{team} : std::nullopt,
+             .contested = contested});
+    }
+
     control.tiles.swap(tiles);
+    territory_owners.swap(owners);
     units.swap(received);
 }
 

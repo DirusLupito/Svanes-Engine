@@ -34,6 +34,8 @@ constexpr double kMaximumZoomFactor = 100.0;
 // Magnification multiplier for one positive scroll unit.
 constexpr double kWheelZoomFactor = 1.1;
 
+constexpr float kTerritoryBorderWidth = 1.0F;
+
 /**
  * Creates an atlas of color tiles for rendering overlapping control.
  * Each color and opacity combination has an associated tile ID.
@@ -236,6 +238,78 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     for (std::size_t i = 0; i < control.tiles.size(); ++i) {
         overlay.cells[i].tile_id = control.tiles[i];
     }
+    UpdateTerritoryView(world);
+}
+
+void MarchingOrdersClient::UpdateTerritoryView(svanes::Registry &world) {
+    const auto &owners = scenario.GetTerritoryOwners();
+    if (owners == rendered_territory) {
+        return;
+    }
+    const auto &grid = scenario.GetControl();
+    const float size = static_cast<float>(grid.cell_size);
+    const float offset = (size - kTerritoryBorderWidth) * 0.5F;
+    std::map<std::uint32_t, svanes::CompositeShape2D> outlines;
+    for (std::uint32_t y = 0; y < grid.rows; ++y) {
+        for (std::uint32_t x = 0; x < grid.columns; ++x) {
+            const auto index = static_cast<std::size_t>(y) * grid.columns + x;
+            const auto &team = owners[index].team;
+            if (!team) {
+                continue;
+            }
+            auto &parts = outlines[*team].parts;
+            const float center_x = grid.origin.x + (x + 0.5F) * size;
+            const float center_y = grid.origin.y + (y + 0.5F) * size;
+            if (x == 0 || owners[index - 1].team != team) {
+                parts.push_back({.shape = svanes::Rectangle2D{
+                                     .x = center_x - offset,
+                                     .y = center_y,
+                                     .width = kTerritoryBorderWidth,
+                                     .height = size}});
+            }
+            if (x + 1 == grid.columns || owners[index + 1].team != team) {
+                parts.push_back({.shape = svanes::Rectangle2D{
+                                     .x = center_x + offset,
+                                     .y = center_y,
+                                     .width = kTerritoryBorderWidth,
+                                     .height = size}});
+            }
+            if (y == 0 || owners[index - grid.columns].team != team) {
+                parts.push_back({.shape = svanes::Rectangle2D{
+                                     .x = center_x,
+                                     .y = center_y - offset,
+                                     .width = size,
+                                     .height = kTerritoryBorderWidth}});
+            }
+            if (y + 1 == grid.rows ||
+                owners[index + grid.columns].team != team) {
+                parts.push_back({.shape = svanes::Rectangle2D{
+                                     .x = center_x,
+                                     .y = center_y + offset,
+                                     .width = size,
+                                     .height = kTerritoryBorderWidth}});
+            }
+        }
+    }
+    std::erase_if(territory_lines, [&](const auto &entry) {
+        if (outlines.contains(entry.first)) {
+            return false;
+        }
+        world.DestroyEntity(entry.second);
+        return true;
+    });
+    for (auto &[team, outline] : outlines) {
+        auto [line, created] = territory_lines.try_emplace(team);
+        if (created) {
+            line->second = world.CreateEntity();
+            world.AddComponent<svanes::Transform>(line->second);
+            world.AddComponent<svanes::ZOrder>(line->second, svanes::ZOrder{1});
+        }
+        world.AddComponent<svanes::SolidShape>(
+            line->second, svanes::SolidShape{.color = TeamColor(team),
+                                             .geometry = std::move(outline)});
+    }
+    rendered_territory = owners;
 }
 
 void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {

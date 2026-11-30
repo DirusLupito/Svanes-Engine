@@ -112,6 +112,16 @@ float InfluenceMap::ReadCell(std::uint32_t x, std::uint32_t y) const {
     return values[static_cast<std::size_t>(y) * width + x];
 }
 
+void InfluenceMap::SetCell(std::uint32_t x, std::uint32_t y, float value) {
+    if (x >= width || y >= height) {
+        throw std::out_of_range("Influence map cell is outside the grid.");
+    }
+    if (!std::isfinite(value)) {
+        throw std::invalid_argument("Influence map cell value must be finite.");
+    }
+    values[static_cast<std::size_t>(y) * width + x] = value;
+}
+
 float InfluenceMap::ReadWorld(svanes::Vector2D position) const {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
         throw std::invalid_argument(
