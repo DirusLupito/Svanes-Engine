@@ -27,7 +27,7 @@ namespace {
 constexpr float kTexelSize = 24.0F / 73.0F;
 
 // Number of land texels a settlement tries to claim.
-constexpr std::int32_t kTargetTexels = 32000;
+constexpr std::int32_t kTargetTexels = 3200;
 
 // Maximum number of texels claimed before restarting a walk.
 constexpr std::int32_t kWalkSteps = 12;
