@@ -10,9 +10,11 @@ namespace marching_orders {
 
 struct UnitVisual;
 
-// Movement and territorial control rules for mechanized infantry.
+// Unit rules for mechanized infantry.
 inline constexpr UnitRules MechanizedInfantryRules{.base_speed = 200.0F,
-                                                   .uphill_penalty = 0.03F};
+                                                   .uphill_penalty = 0.03F,
+                                                   .max_health = 110.0F,
+                                                   .attack_damage = 11.0F};
 
 /**
  * Creates the mechanized infantry symbol for the client's map.

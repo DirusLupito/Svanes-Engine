@@ -14,7 +14,9 @@ struct UnitVisual;
 inline constexpr UnitRules ReconRules{.base_speed = 120.0F,
                                       .uphill_penalty = 0.001F,
                                       .sight_radius =
-                                          2.0F * UnitRules{}.sight_radius};
+                                          2.0F * UnitRules{}.sight_radius,
+                                      .max_health = 70.0F,
+                                      .attack_damage = 6.0F};
 
 /**
  * Creates the reconnaissance symbol for the client's map.

@@ -40,8 +40,9 @@ enum class UnitType : std::uint8_t {
  * Identifies the behavior currently directing a unit.
  *
  * MEMBERS:
- * - Defending holds position and allows infantry to engage enemies in range.
- * - Moving follows a move order and suspends infantry combat.
+ * - Defending holds position and allows direct-fire units to engage enemies
+ *   in range.
+ * - Moving follows a move order and suspends direct combat.
  * - Pursuing follows the ordered enemy and engages it once in range.
  */
 enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
@@ -216,11 +217,12 @@ private:
     void UpdateVelocity(svanes::Registry &world);
 
     /**
-     * Updates the unit's combat state, depending on its type.
+     * Acquires targets while defending, follows an ordered target while
+     * pursuing, and attacks the current target when it is in range.
      *
-     * @param world The registry holding the unit having its state updated.
+     * @param world The registry containing the unit and potential targets.
      */
-    void UpdateInfantryCombat(svanes::Registry &world);
+    void UpdateDirectCombat(svanes::Registry &world);
 
     /**
      * Attempts to execute an attack against a target unit.

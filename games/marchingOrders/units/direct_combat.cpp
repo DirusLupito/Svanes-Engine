@@ -22,10 +22,10 @@ void Unit::SetPursuit(svanes::Registry &world, svanes::Entity target) {
     }
     combat_target = target;
     mode = UnitMode::Pursuing;
-    UpdateInfantryCombat(world);
+    UpdateDirectCombat(world);
 }
 
-void Unit::UpdateInfantryCombat(svanes::Registry &world) {
+void Unit::UpdateDirectCombat(svanes::Registry &world) {
     if (mode == UnitMode::Moving || current_health <= 0.0F) {
         return;
     }

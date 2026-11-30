@@ -243,7 +243,10 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
 void Unit::UpdateCombat(svanes::Registry &world) {
     switch (type) {
     case UnitType::Infantry:
-        UpdateInfantryCombat(world);
+    case UnitType::MechanizedInfantry:
+    case UnitType::Armor:
+    case UnitType::Recon:
+        UpdateDirectCombat(world);
         break;
     default:
         break;

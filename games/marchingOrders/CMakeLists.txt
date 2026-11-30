@@ -6,9 +6,9 @@ add_library(svanes_marching_orders_common STATIC
     unit.cpp
     unit.hpp
     units/armor.hpp
+    units/direct_combat.cpp
     units/field_artillery.hpp
     units/infantry.hpp
-    units/infantry_behavior.cpp
     units/mechanized_infantry.hpp
     units/recon.hpp
     utils/influence_map.cpp
