@@ -5,6 +5,7 @@
 #include <svanes/network/clientserver/IServer.hpp>
 
 #include <optional>
+#include <set>
 
 namespace marching_orders {
 
@@ -22,11 +23,13 @@ public:
     void Initialize(svanes::ServerContext &context) override;
 
     /**
-     * Decides whether to admit a client to the game.
+     * Admits a client, giving its team the next unclaimed city or making it a
+     * spectator when every city is claimed.
      *
      * @param context The client's request and reserved ID.
      *
-     * @return The admission decision and the game data to send with it.
+     * @return An acceptance whose message holds one bool that is true when the
+     * client is a spectator.
      */
     svanes::JoinResponse
     HandleJoinRequest(const svanes::ServerJoinContext &context) override;
@@ -57,6 +60,8 @@ public:
 private:
     // Authoritative match, created when the engine supplies its registry.
     std::optional<Scenario> scenario;
+
+    std::set<svanes::ClientId> spectators;
 };
 
 } // namespace marching_orders

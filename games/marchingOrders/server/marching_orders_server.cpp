@@ -15,9 +15,16 @@ void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
 
 svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
     const svanes::ServerJoinContext &context) {
-    std::cout << "Accepting marchingOrders client " << context.client << ".\n"
+    const bool spectator = !scenario->AssignStartingCity(context.client);
+    if (spectator) {
+        spectators.insert(context.client);
+    }
+    std::cout << "Accepting marchingOrders client " << context.client
+              << (spectator ? " as a spectator" : "") << ".\n"
               << std::flush;
-    return {.accepted = true, .message = {}};
+    svanes::MessageWriter writer;
+    writer.WriteBool(spectator);
+    return {.accepted = true, .message = writer.Finish()};
 }
 
 void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,

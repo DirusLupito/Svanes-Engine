@@ -6,6 +6,7 @@
 #include <svanes/camera2d.hpp>
 #include <svanes/input/input_manager.hpp>
 #include <svanes/network/clientserver/network_client.hpp>
+#include <svanes/network/message_serialization.hpp>
 #include <svanes/registry.hpp>
 #include <svanes/render/render_system.hpp>
 #include <svanes/render/texture_manager.hpp>
@@ -128,12 +129,20 @@ svanes::NetworkMessage MarchingOrdersClient::CreateJoinRequest() { return {}; }
 
 void MarchingOrdersClient::HandleJoinResult(const svanes::JoinResult &result) {
     switch (result.status) {
-    case svanes::JoinStatus::Accepted:
+    case svanes::JoinStatus::Accepted: {
+        svanes::MessageReader reader(result.message);
+        spectator = reader.ReadBool();
+        if (reader.Remaining() != 0) {
+            throw std::invalid_argument(
+                "marchingOrders join acceptance has unexpected data.");
+        }
         client_id = result.client_id;
         std::cout << "Connected to marchingOrders as client "
-                  << result.client_id << ".\n"
+                  << result.client_id << (spectator ? " (spectator)" : "")
+                  << ".\n"
                   << std::flush;
         break;
+    }
     case svanes::JoinStatus::Rejected:
         throw std::runtime_error(
             "marchingOrders server rejected the join request.");

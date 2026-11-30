@@ -380,6 +380,18 @@ Scenario::GetTerritoryOwner(std::uint32_t x, std::uint32_t y) const {
     return territory_owners[static_cast<std::size_t>(y) * control.columns + x];
 }
 
+bool Scenario::AssignStartingCity(std::uint32_t team) {
+    auto &server = GetSimulation();
+    const auto city = std::ranges::find_if(
+        cities, [](const City &candidate) { return !candidate.owner; });
+    if (city == cities.end()) {
+        return false;
+    }
+    city->owner = team;
+    server.teams.try_emplace(team, control);
+    return true;
+}
+
 svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
                                    std::uint32_t team) {
     auto &server = GetSimulation();

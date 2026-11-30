@@ -40,6 +40,8 @@ public:
      *
      * @throws std::runtime_error if the server rejects the request or the
      * join request times out.
+     * @throws std::invalid_argument if an acceptance does not hold exactly the
+     * spectator flag.
      */
     void HandleJoinResult(const svanes::JoinResult &result) override;
 
@@ -110,6 +112,8 @@ private:
 
     // Client ID assigned at join. It also identifies the player's team.
     std::uint32_t client_id = 0;
+
+    bool spectator = false;
 
     std::map<std::uint32_t, svanes::Entity> territory_lines;
     std::vector<Scenario::TerritoryOwnership> rendered_territory;

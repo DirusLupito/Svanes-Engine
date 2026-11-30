@@ -251,6 +251,19 @@ public:
                                          std::uint32_t y) const;
 
     /**
+     * Gives a team the first unclaimed city and starts tracking the team's
+     * territorial control.
+     *
+     * @param team The team receiving the city.
+     *
+     * @return True if the team received a city, or false if every city is
+     * already claimed.
+     *
+     * @throws std::logic_error if called on a client scenario.
+     */
+    bool AssignStartingCity(std::uint32_t team);
+
+    /**
      * Adds a unit to the server simulation.
      *
      * @param position Initial world position of the unit.
