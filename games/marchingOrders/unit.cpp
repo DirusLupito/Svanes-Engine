@@ -21,6 +21,7 @@
 namespace marching_orders {
 
 constexpr float kCombatMoraleLossPerSecond = 2.0F;
+constexpr float kUnsuppliedMoraleLossPerSecond = 1.0F;
 constexpr svanes::TicCount kMoraleRecoveryDelay = 5 * svanes::TicsPerSecond;
 constexpr svanes::TicCount kMoraleRecoveryInterval = 2 * svanes::TicsPerSecond;
 
@@ -252,10 +253,13 @@ void Unit::SetSupplied(bool value) { supplied = value; }
 void Unit::UpdateMorale(svanes::Registry &world) {
     const auto elapsed =
         world.GetComponent<svanes::Timeline>(entity).GetDeltaTics();
-    if (in_combat && current_health > 0.0F) {
+    if (current_health > 0.0F && (in_combat || !supplied)) {
         const float seconds =
             static_cast<float>(elapsed) / svanes::TicsPerSecond;
-        morale = std::max(0.0F, morale - kCombatMoraleLossPerSecond * seconds);
+        const float loss_per_second = in_combat
+                                          ? kCombatMoraleLossPerSecond
+                                          : kUnsuppliedMoraleLossPerSecond;
+        morale = std::max(0.0F, morale - loss_per_second * seconds);
         morale_recovery_tics = 0;
     } else if (current_health > 0.0F) {
         morale_recovery_tics += elapsed;
