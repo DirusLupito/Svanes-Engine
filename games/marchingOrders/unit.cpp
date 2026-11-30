@@ -19,6 +19,10 @@
 
 namespace marching_orders {
 
+constexpr float kCombatMoraleLossPerSecond = 2.0F;
+constexpr svanes::TicCount kMoraleRecoveryDelay = 5 * svanes::TicsPerSecond;
+constexpr svanes::TicCount kMoraleRecoveryInterval = 2 * svanes::TicsPerSecond;
+
 const UnitRules &RulesFor(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
@@ -216,15 +220,17 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
     if (enemy.team == team || enemy.current_health <= 0.0F) {
         return;
     }
-    const auto now =
-        world.GetComponent<svanes::Timeline>(entity).GetTotalTics();
-    if (now < next_attack_tic) {
-        return;
-    }
     const auto &pose = world.GetComponent<svanes::Transform>(entity);
     const auto &target_pose = world.GetComponent<svanes::Transform>(target);
     if (std::hypot(target_pose.x - pose.x, target_pose.y - pose.y) >
         rules.attack_range) {
+        return;
+    }
+    in_combat = true;
+    enemy.in_combat = true;
+    const auto now =
+        world.GetComponent<svanes::Timeline>(entity).GetTotalTics();
+    if (now < next_attack_tic) {
         return;
     }
     next_attack_tic = now + svanes::SecondsToTics(1.0 / rules.attack_speed);
@@ -233,6 +239,32 @@ void Unit::Attack(svanes::Registry &world, svanes::Entity target) {
     if (enemy.current_health == 0.0F) {
         enemy.HandleDeath(world);
     }
+}
+
+void Unit::UpdateMorale(svanes::Registry &world) {
+    const auto elapsed =
+        world.GetComponent<svanes::Timeline>(entity).GetDeltaTics();
+    if (in_combat && current_health > 0.0F) {
+        const float seconds =
+            static_cast<float>(elapsed) / svanes::TicsPerSecond;
+        morale = std::max(0.0F, morale - kCombatMoraleLossPerSecond * seconds);
+        morale_recovery_tics = 0;
+    } else if (current_health > 0.0F) {
+        morale_recovery_tics += elapsed;
+        if (morale_recovery_tics >=
+            kMoraleRecoveryDelay + kMoraleRecoveryInterval) {
+            const auto recovery =
+                (morale_recovery_tics - kMoraleRecoveryDelay) /
+                kMoraleRecoveryInterval;
+            morale =
+                std::min(100.0F, morale + 2.0F * static_cast<float>(recovery));
+            morale_recovery_tics =
+                kMoraleRecoveryDelay +
+                (morale_recovery_tics - kMoraleRecoveryDelay) %
+                    kMoraleRecoveryInterval;
+        }
+    }
+    in_combat = false;
 }
 
 void Unit::HandleDeath(svanes::Registry &world) {

@@ -458,13 +458,14 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     // omits units killed during this step.
     for (auto it = units.begin(); it != units.end();) {
         const auto id = it->first;
-        const auto &unit = server.world.GetComponent<Unit>(id);
+        auto &unit = server.world.GetComponent<Unit>(id);
         if (unit.GetCurrentHealth() <= 0.0F) {
             ++it;
             RemoveUnit(id);
             continue;
         }
         auto &state = it->second;
+        unit.UpdateMorale(server.world);
         state.transform = server.world.GetComponent<svanes::Transform>(id);
         state.current_health = unit.GetCurrentHealth();
         state.morale = unit.GetMorale();

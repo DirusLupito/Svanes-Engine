@@ -81,7 +81,7 @@ struct UnitRules {
     float sight_radius = 60.0F;
     float max_health = 100.0F;
     float attack_range = 20.0F;
-    float attack_damage = 10.0F;
+    float attack_damage = 5.0F;
     float attack_speed = 1.0F;
 };
 
@@ -164,6 +164,8 @@ public:
      * @param world The registry containing the unit and potential targets.
      */
     void UpdateCombat(svanes::Registry &world);
+
+    void UpdateMorale(svanes::Registry &world);
 
     /**
      * Returns the entity representing this unit.
@@ -283,6 +285,8 @@ private:
 
     // Current morale on a scale from 0 to 100.
     float morale = 80.0F;
+    bool in_combat = false;
+    svanes::TicCount morale_recovery_tics = 0;
 };
 
 } // namespace marching_orders
