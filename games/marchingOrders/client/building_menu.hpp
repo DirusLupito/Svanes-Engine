@@ -115,6 +115,9 @@ private:
     // Label that displays the facility name and its current order count.
     svanes::Entity title{};
 
+    // Label that displays the number of completed missiles in an open silo.
+    std::optional<svanes::Entity> stockpile_label;
+
     // All shapes that make up the menu
     std::vector<ShapeLayer> shapes;
 

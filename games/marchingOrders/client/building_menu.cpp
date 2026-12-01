@@ -22,14 +22,28 @@ static constexpr float kMenuWidth = 360.0F;
 static constexpr float kRowHeight = 60.0F;
 static constexpr std::int32_t kMenuZOrder = 20;
 
+// Vertical space in screen pixels for the silo's stockpile label.
+static constexpr float kStockpileLineHeight = 28.0F;
+
 // Production menu titles indexed by building type.
-static constexpr std::array kBuildingNames{"Barracks", "Factory",
-                                           "Nuclear silo"};
+static constexpr std::array kBuildingNames{"Barracks", "Factory", "Silo"};
 
 // Unit names shown on production menu buttons, indexed by unit type.
 static constexpr std::array kUnitNames{
     "Infantry",      "Armor",     "Recon",          "Field artillery",
     "Mech infantry", "Commander", "Nuclear missile"};
+
+/**
+ * Reserves space for the labels above the production buttons.
+ *
+ * @param type The building type whose menu is being laid out.
+ * @return The distance from the top of the menu to the center of the first
+ * production button, in screen pixels.
+ */
+static float FirstProductionRowOffset(BuildingType type) {
+    return 76.0F +
+           (type == BuildingType::NuclearSilo ? kStockpileLineHeight : 0.0F);
+}
 
 static bool Contains(svanes::Rectangle2D bounds, svanes::Vector2D point) {
     return std::abs(point.x - bounds.x) <= bounds.width * 0.5F &&
@@ -89,6 +103,7 @@ void BuildingMenu::Close(svanes::Registry &world) {
     shapes.clear();
     labels.clear();
     options = {};
+    stockpile_label.reset();
     city_index.reset();
 }
 
@@ -101,7 +116,8 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
     building_index = building_id;
     const auto &building = city.buildings[building_id];
     options = building.ProductionTypes();
-    const float height = 76.0F + kRowHeight * options.size();
+    const float first_row_offset = FirstProductionRowOffset(building.type);
+    const float height = first_row_offset + kRowHeight * options.size();
     const auto add_shape = [&](svanes::SolidShape shape,
                                svanes::Vector2D position,
                                std::int32_t z_order) {
@@ -130,13 +146,17 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
                .geometry =
                    svanes::Rectangle2D{.width = kMenuWidth, .height = height}},
               {}, kMenuZOrder);
+    const float title_y = -height * 0.5F + 26.0F;
     title = add_label(kBuildingNames.at(std::to_underlying(building.type)),
-                      {0.0F, -height * 0.5F + 26.0F},
-                      svanes::TextAlignment::Center);
-    add_label("X", {kMenuWidth * 0.5F - 24.0F, -height * 0.5F + 26.0F},
+                      {0.0F, title_y}, svanes::TextAlignment::Center);
+    add_label("X", {kMenuWidth * 0.5F - 24.0F, title_y},
               svanes::TextAlignment::Center);
+    if (building.type == BuildingType::NuclearSilo) {
+        stockpile_label = add_label({}, {0.0F, title_y + kStockpileLineHeight},
+                                    svanes::TextAlignment::Center);
+    }
     for (std::size_t row = 0; row < options.size(); ++row) {
-        const float y = -height * 0.5F + 76.0F + row * kRowHeight;
+        const float y = -height * 0.5F + first_row_offset + row * kRowHeight;
         add_shape(
             {.color = {55, 64, 78},
              .geometry = svanes::Rectangle2D{.width = kMenuWidth - 32.0F,
@@ -196,7 +216,8 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
         return true;
     }
     const auto &building = cities[*city_index].buildings[building_index];
-    const float height = 76.0F + kRowHeight * options.size();
+    const float first_row_offset = FirstProductionRowOffset(building.type);
+    const float height = first_row_offset + kRowHeight * options.size();
     const auto viewport = context.camera.Viewport();
     const svanes::Vector2D center{
         viewport.x - viewport.width * 0.5F + 16.0F + kMenuWidth * 0.5F,
@@ -246,20 +267,21 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
     auto &title_text =
         context.world.GetComponent<svanes::TextLabel>(title).text;
     title_text = kBuildingNames.at(std::to_underlying(building.type));
-    if (building.type == BuildingType::NuclearSilo) {
-        title_text +=
-            " [" + std::to_string(building.missile_stockpile) + " ready]";
-    }
     if (!building.production_queue.empty()) {
         title_text += " (" + std::to_string(building.production_queue.size()) +
                       " queued)";
     }
+    if (stockpile_label) {
+        context.world.GetComponent<svanes::TextLabel>(*stockpile_label).text =
+            std::to_string(building.missile_stockpile) + " ready";
+    }
     if (!opened && clicked && context.network.IsConnected()) {
         for (std::size_t row = 0; row < options.size(); ++row) {
-            if (Contains({.y = -height * 0.5F + 76.0F + row * kRowHeight,
-                          .width = kMenuWidth - 32.0F,
-                          .height = kRowHeight - 8.0F},
-                         local)) {
+            if (Contains(
+                    {.y = -height * 0.5F + first_row_offset + row * kRowHeight,
+                     .width = kMenuWidth - 32.0F,
+                     .height = kRowHeight - 8.0F},
+                    local)) {
                 context.network.Send(ProductionOrder{
                     .city = static_cast<std::uint32_t>(*city_index),
                     .building = building.type,
