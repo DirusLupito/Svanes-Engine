@@ -57,7 +57,8 @@ private:
     // All labels displayed on the menu
     std::array<svanes::Entity, 4> labels{};
 
-    // The value of the city selection slider, to be used to determine city count.
+    // The value of the city selection slider, to be used to determine city
+    // count.
     std::uint32_t slider_value = 0;
 
     // Bool indicating whether the slider is currently being adjusted.

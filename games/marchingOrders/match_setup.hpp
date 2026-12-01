@@ -25,7 +25,8 @@ class Terrain;
  *
  * @return The constructed game scenario.
  *
- * @throws std::invalid_argument if the player list is empty or the city count falls outside of the valid range.
+ * @throws std::invalid_argument if the player list is empty or the city count
+ * falls outside of the valid range.
  */
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,
