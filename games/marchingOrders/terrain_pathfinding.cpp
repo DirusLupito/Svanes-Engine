@@ -1,5 +1,4 @@
 #include "terrain_pathfinding.hpp"
-#include "terrain.hpp"
 
 #include <algorithm>
 #include <array>
@@ -40,16 +39,18 @@ using SearchEntry = std::tuple<std::int32_t, std::int32_t, std::size_t>;
 
 } // namespace
 
-std::vector<svanes::Vector2D> FindLandPath(const Terrain &terrain,
-                                           svanes::Vector2D from,
-                                           svanes::Vector2D to) {
+std::vector<svanes::Vector2D>
+FindTerrainPath(const Terrain &terrain, svanes::Vector2D from,
+                svanes::Vector2D to, bool can_cross_water,
+                const TerrainCellEntry &can_enter) {
     const auto start = terrain.CellAt(from);
     const auto goal = terrain.CellAt(to);
-    if (!start || !goal || terrain.IsWaterAt(start->first, start->second) ||
-        terrain.IsWaterAt(goal->first, goal->second)) {
+    if (!start || !goal ||
+        (!can_cross_water && (terrain.IsWaterAt(start->first, start->second) ||
+                              terrain.IsWaterAt(goal->first, goal->second)))) {
         return {};
     }
-    if (terrain.CanTraverse(from, to, false)) {
+    if (terrain.CanTraverse(from, to, can_cross_water, can_enter)) {
         return {to};
     }
 
@@ -94,7 +95,9 @@ std::vector<svanes::Vector2D> FindLandPath(const Terrain &terrain,
             const auto next_x = x + dx;
             const auto next_y = y + dy;
             if (next_x < 0 || next_x >= width || next_y < 0 ||
-                next_y >= height || terrain.IsWaterAt(next_x, next_y)) {
+                next_y >= height ||
+                (!can_cross_water && terrain.IsWaterAt(next_x, next_y)) ||
+                (can_enter && !can_enter({x, y}, {next_x, next_y}))) {
                 continue;
             }
             const auto next = index_of(next_x, next_y);
@@ -127,7 +130,8 @@ std::vector<svanes::Vector2D> FindLandPath(const Terrain &terrain,
     auto anchor = from;
     std::size_t kept = 0;
     for (std::size_t next = 1; next < path.size(); ++next) {
-        if (!terrain.CanTraverse(anchor, path[next], false)) {
+        if (!terrain.CanTraverse(anchor, path[next], can_cross_water,
+                                 can_enter)) {
             anchor = path[next - 1];
             path[kept++] = anchor;
         }

@@ -291,6 +291,16 @@ public:
                                          std::uint32_t y) const;
 
     /**
+     * Provides the territory rule for a team's movement. A unit can move
+     * within its current control cell and enter cells that its team owns.
+     *
+     * @param team The moving unit's team.
+     * @return A test for transitions between terrain cells of this scenario.
+     * The scenario must outlive the test.
+     */
+    TerrainCellEntry TerritoryEntryFor(std::uint32_t team) const;
+
+    /**
      * Checks whether a position is supplied by a friendly city over land.
      *
      * @param team The team whose supply network to query.

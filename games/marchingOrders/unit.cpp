@@ -1,5 +1,5 @@
 #include "unit.hpp"
-#include "terrain.hpp"
+#include "scenario.hpp"
 #include "terrain_pathfinding.hpp"
 #include "units/armor.hpp"
 #include "units/commander.hpp"
@@ -11,6 +11,7 @@
 #include <svanes/collision_system.hpp>
 #include <svanes/geometry/geometry.hpp>
 #include <svanes/kinematic_system.hpp>
+#include <svanes/physics_system.hpp>
 #include <svanes/registry.hpp>
 #include <svanes/timeline_system.hpp>
 
@@ -42,6 +43,9 @@ constexpr float kUnitSpacingRadius = 1.5F * kUnitBodyRadius;
 // Outer circle penetration at which a push supplies the unit's full speed.
 constexpr float kFullRepulsionDepth = 5.0F;
 
+// Time between route refreshes for a unit away from its destination.
+constexpr svanes::TicCount kPathRefreshInterval = svanes::TicsPerSecond / 2;
+
 const UnitRules &RulesFor(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
@@ -62,14 +66,16 @@ const UnitRules &RulesFor(UnitType type) {
     throw std::invalid_argument("Unknown unit type.");
 }
 
-Unit::Unit(svanes::Registry &world, const Terrain &terrain,
+Unit::Unit(svanes::Registry &world, const Scenario &scenario,
            svanes::Vector2D position, UnitType type, std::uint32_t team)
-    : terrain(terrain), previous_position(position), type(type),
-      rules(RulesFor(type)), team(team), current_health(rules.max_health) {
+    : scenario(scenario), previous_position(position), hold_position(position),
+      type(type), rules(RulesFor(type)), team(team),
+      current_health(rules.max_health) {
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
         throw std::invalid_argument("Unit requires a finite position.");
     }
-    if (!terrain.CanTraverse(position, position, rules.can_cross_water)) {
+    if (!scenario.GetTerrain().CanTraverse(position, position,
+                                           rules.can_cross_water)) {
         throw std::invalid_argument("Unit cannot spawn on this terrain.");
     }
     entity = world.CreateEntity();
@@ -88,7 +94,7 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
 }
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
-    if (!terrain.CellAt(position)) {
+    if (!scenario.GetTerrain().CellAt(position)) {
         throw std::invalid_argument(
             "Unit cannot enter the requested destination.");
     }
@@ -98,17 +104,66 @@ void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
     }
     combat_target.reset();
     mode = UnitMode::Moving;
-    const auto &pose = world.GetComponent<svanes::Transform>(entity);
+    hold_position = position;
     path.clear();
-    if (!rules.can_cross_water) {
-        path = FindLandPath(terrain, {pose.x, pose.y}, position);
+    next_path_refresh = 0;
+    UpdateMoveOrder(world);
+    UpdateVelocity(world);
+}
+
+void Unit::UpdateMoveOrder(svanes::Registry &world) {
+    const auto &pose = world.GetComponent<svanes::Transform>(entity);
+    if (std::hypot(hold_position.x - pose.x, hold_position.y - pose.y) <=
+        kUnitMoveEpsilon) {
+        if (mode == UnitMode::Moving) {
+            defense_heading = pose.rotation;
+        }
+        path.clear();
+        mode = UnitMode::Defending;
+        return;
     }
 
-    // If there's no land route, head toward the point until terrain stops us.
-    if (path.empty()) {
-        path.push_back(position);
+    const auto now =
+        world.GetComponent<svanes::Timeline>(entity).GetTotalTics();
+    if (mode == UnitMode::Defending || now >= next_path_refresh) {
+        ReplanPath(world, hold_position);
     }
-    UpdateVelocity(world);
+    mode = UnitMode::Moving;
+}
+
+void Unit::ReplanPath(const svanes::Registry &world,
+                      svanes::Vector2D destination) {
+    const auto &pose = world.GetComponent<svanes::Transform>(entity);
+    const svanes::Vector2D position{pose.x, pose.y};
+    const auto &terrain = scenario.GetTerrain();
+    const auto can_enter = scenario.TerritoryEntryFor(team);
+    path.clear();
+    if (can_enter(terrain.CellAt(position).value(),
+                  terrain.CellAt(destination).value())) {
+        path = FindTerrainPath(terrain, position, destination,
+                               rules.can_cross_water, can_enter);
+    }
+
+    // An order can point across the front. Keep following the terrain route
+    // toward it and let the movement check stop each step at the border.
+    if (path.empty()) {
+        path = FindTerrainPath(terrain, position, destination,
+                               rules.can_cross_water);
+    }
+    if (path.empty()) {
+        path.push_back(destination);
+    }
+
+    // Spread refreshes across physics steps when a group gets the same order.
+    const auto now =
+        world.GetComponent<svanes::Timeline>(entity).GetTotalTics();
+    const auto phase = (static_cast<svanes::TicCount>(entity) *
+                        svanes::DefaultPhysicsStepTics) %
+                       kPathRefreshInterval;
+    next_path_refresh = now - now % kPathRefreshInterval + phase;
+    if (next_path_refresh <= now) {
+        next_path_refresh += kPathRefreshInterval;
+    }
 }
 
 void Unit::UpdateVelocity(svanes::Registry &world) {
@@ -123,9 +178,6 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
     }
 
     if (path.empty()) {
-        if (mode == UnitMode::Moving) {
-            mode = UnitMode::Defending;
-        }
         return;
     }
 
@@ -134,6 +186,7 @@ void Unit::UpdateVelocity(svanes::Registry &world) {
 
     // Get the next cell in the direction of movement.
     const auto direction = offset / distance;
+    const auto &terrain = scenario.GetTerrain();
     const auto cell = terrain.CellAt(position).value();
 
     // The first grid line the unit reaches determines its next cell.
@@ -196,23 +249,11 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
     const svanes::Vector2D position =
         arrived ? waypoint : svanes::Vector2D{transform.x, transform.y};
 
-    if (!terrain.CanTraverse(previous_position, position,
-                             rules.can_cross_water)) {
+    if (!scenario.GetTerrain().CanTraverse(previous_position, position,
+                                           rules.can_cross_water,
+                                           scenario.TerritoryEntryFor(team))) {
         transform.x = previous_position.x;
         transform.y = previous_position.y;
-
-        // Pursuit follows the live target until terrain blocks the direct
-        // route.
-        if (mode == UnitMode::Pursuing && path.size() == 1) {
-            path = FindLandPath(terrain, previous_position, waypoint);
-        } else {
-            path.clear();
-        }
-
-        if (path.empty()) {
-            combat_target.reset();
-            mode = UnitMode::Defending;
-        }
     } else {
         transform.x = position.x;
         transform.y = position.y;
@@ -221,6 +262,9 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
         }
     }
     previous_position = {transform.x, transform.y};
+    if (mode != UnitMode::Pursuing) {
+        UpdateMoveOrder(world);
+    }
     UpdateVelocity(world);
 }
 
@@ -264,7 +308,9 @@ void Unit::ApplySeparation(svanes::Registry &world, svanes::Vector2D offset) {
     auto &pose = world.GetComponent<svanes::Transform>(entity);
     const svanes::Vector2D position{pose.x, pose.y};
     const auto separated = position + offset;
-    if (!terrain.CanTraverse(position, separated, rules.can_cross_water)) {
+    if (!scenario.GetTerrain().CanTraverse(position, separated,
+                                           rules.can_cross_water,
+                                           scenario.TerritoryEntryFor(team))) {
         return;
     }
 

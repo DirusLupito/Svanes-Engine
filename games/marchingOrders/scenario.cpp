@@ -389,6 +389,18 @@ TerritoryOwnership Scenario::GetTerritoryOwner(std::uint32_t x,
     return territory_owners[static_cast<std::size_t>(y) * control.columns + x];
 }
 
+TerrainCellEntry Scenario::TerritoryEntryFor(std::uint32_t team) const {
+    return [this, team](TerrainCell from, TerrainCell to) {
+        // The two grids share an origin, so each control cell groups a fixed
+        // number of terrain cells along each axis.
+        const auto size = static_cast<std::int32_t>(control.cell_size);
+        const auto x = to.first / size;
+        const auto y = to.second / size;
+        return (from.first / size == x && from.second / size == y) ||
+               GetTerritoryOwner(x, y).team == team;
+    };
+}
+
 bool Scenario::IsSupplied(std::uint32_t team, svanes::Vector2D position) const {
     return GetSimulation().supply.IsSupplied(territory_owners, team, position);
 }
@@ -414,7 +426,7 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
         throw std::invalid_argument("Team cannot afford this unit.");
     }
     auto &world = server.world;
-    Unit unit(world, terrain, position, type, team);
+    Unit unit(world, *this, position, type, team);
     const auto id = unit.GetEntity();
     try {
         unit.SetSupplied(IsSupplied(team, position));

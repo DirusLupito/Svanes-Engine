@@ -15,7 +15,10 @@ class Registry;
 
 namespace marching_orders {
 
-class Terrain;
+class Scenario;
+
+// Distance in world units at which a unit holds its ordered position.
+inline constexpr float kUnitMoveEpsilon = 0.5F;
 
 /**
  * Identifies the kind of unit on the map.
@@ -46,7 +49,7 @@ enum class UnitType : std::uint8_t {
  * MEMBERS:
  * - Defending holds position and allows direct-fire units to engage enemies
  *   in range.
- * - Moving follows a move order and suspends direct combat.
+ * - Moving follows a move order and keeps its heading while firing.
  * - Pursuing follows the ordered enemy and engages it once in range.
  */
 enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
@@ -121,8 +124,8 @@ public:
      * Creates the unit's entity in the game world and assigns its components.
      *
      * @param world The game world to create the unit in.
-     * @param terrain The terrain map of the game level the unit is in.
-     * It must outlive the unit.
+     * @param scenario The match supplying terrain and territory. It must
+     * outlive the unit.
      * @param position The initial position that the unit will be created at.
      * @param type The kind of unit to create.
      * @param team The ID of the team that owns the unit. Defaults to team 0.
@@ -130,13 +133,12 @@ public:
      * @throws std::invalid_argument if the position is nonfinite, outside the
      * map, or on terrain the unit cannot enter, or if the type is unknown.
      */
-    Unit(svanes::Registry &world, const Terrain &terrain,
+    Unit(svanes::Registry &world, const Scenario &scenario,
          svanes::Vector2D position, UnitType type, std::uint32_t team = 0);
 
     /**
-     * Issues a move order and clears the unit's current combat target.
-     * If no traversable path reaches the destination, the unit moves toward
-     * it until blocked.
+     * Orders the unit to move to a position and hold it. A unit blocked along
+     * the way retains the destination and keeps trying to reach it.
      *
      * @param world The registry containing the unit's movement components.
      * @param position The destination in world coordinates.
@@ -158,7 +160,7 @@ public:
     void SetPursuit(svanes::Registry &world, svanes::Entity target);
 
     /**
-     * Handler for updating a unit's state each physics step.
+     * Checks the unit's displacement and updates its route and velocity.
      *
      * @param world The game world containing the entity being updated.
      */
@@ -254,6 +256,24 @@ public:
 
 private:
     /**
+     * Refreshes the route to the ordered position until the unit is within
+     * the movement tolerance, then holds position.
+     *
+     * @param world The registry containing the unit's pose and timeline.
+     */
+    void UpdateMoveOrder(svanes::Registry &world);
+
+    /**
+     * Replans toward a destination using current terrain and territory.
+     * Falls back to a terrain route when territory blocks the destination.
+     *
+     * @param world The registry containing the unit's pose and timeline.
+     * @param destination The position to approach in world coordinates.
+     */
+    void ReplanPath(const svanes::Registry &world,
+                    svanes::Vector2D destination);
+
+    /**
      * Changes unit move speed based on terrain conditions.
      *
      * @param world The registry containing the unit.
@@ -261,7 +281,7 @@ private:
     void UpdateVelocity(svanes::Registry &world);
 
     /**
-     * Applies a body separation offset if it stays on traversable terrain.
+     * Applies a body separation offset if terrain and territory allow it.
      *
      * @param world The registry containing the unit.
      * @param offset The positional correction in world units.
@@ -269,8 +289,8 @@ private:
     void ApplySeparation(svanes::Registry &world, svanes::Vector2D offset);
 
     /**
-     * Acquires targets while defending, follows an ordered target while
-     * pursuing, and attacks the current target when it is in range.
+     * Acquires targets while moving or defending and follows an ordered
+     * target while pursuing. Attacks the current target when in range.
      *
      * @param world The registry containing the unit and potential targets.
      */
@@ -291,11 +311,14 @@ private:
      */
     void HandleDeath(svanes::Registry &world);
 
-    // Terrain map for calculating movement speed and checking traversability.
-    const Terrain &terrain;
+    // Match supplying terrain and current territorial ownership.
+    const Scenario &scenario;
 
     // Last accepted world position, before the current physics step.
     svanes::Vector2D previous_position;
+
+    // Position to reach and hold outside of pursuit, in world coordinates.
+    svanes::Vector2D hold_position;
 
     // The entity ID for this unit.
     svanes::Entity entity;
@@ -303,10 +326,13 @@ private:
     // Remaining waypoints in reverse travel order, with the next point last.
     std::vector<svanes::Vector2D> path;
 
+    // Next scheduled route refresh in tics on this unit's timeline.
+    svanes::TicCount next_path_refresh = 0;
+
     // The behavior that directs the unit's movement and combat.
     UnitMode mode = UnitMode::Defending;
 
-    // The enemy selected while defending or assigned by a pursuit order.
+    // A nearby enemy selected for combat or the target of a pursuit order.
     std::optional<svanes::Entity> combat_target;
 
     // Heading to restore after facing a defense target, in radians.

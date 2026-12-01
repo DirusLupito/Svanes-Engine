@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -12,6 +13,9 @@ namespace marching_orders {
 
 // Zero-based column and row of a cell in the terrain grid.
 using TerrainCell = std::pair<std::int32_t, std::int32_t>;
+
+// Decides whether a step may enter the second terrain cell from the first.
+using TerrainCellEntry = std::function<bool(TerrainCell, TerrainCell)>;
 
 /**
  * Represents the terrain and general environment of a scenario.
@@ -60,11 +64,13 @@ public:
      * @param from The start position in world coordinates.
      * @param to The end position in world coordinates.
      * @param can_cross_water Whether the moving unit can enter water.
+     * @param can_enter An optional restriction on each cell transition.
      *
      * @return True if both endpoints and the intervening cells allow passage.
      */
     bool CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
-                     bool can_cross_water) const;
+                     bool can_cross_water,
+                     const TerrainCellEntry &can_enter = {}) const;
 
     /**
      * Reads the elevation of a terrain cell.

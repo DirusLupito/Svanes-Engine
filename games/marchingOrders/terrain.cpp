@@ -80,22 +80,28 @@ std::optional<TerrainCell> Terrain::CellAt(svanes::Vector2D position) const {
 }
 
 bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
-                          bool can_cross_water) const {
+                          bool can_cross_water,
+                          const TerrainCellEntry &can_enter) const {
     const auto start = CellAt(from);
     const auto end = CellAt(to);
     if (!start || !end) {
         return false;
     }
 
-    if (can_cross_water) {
+    if (can_cross_water && !can_enter) {
         return true;
     }
 
     auto [column, row] = *start;
-    if (IsWaterAt(column, row) || IsWaterAt(end->first, end->second)) {
+    if (!can_cross_water &&
+        (IsWaterAt(column, row) || IsWaterAt(end->first, end->second))) {
         return false;
     }
 
+    const auto allows_step = [&](TerrainCell from_cell, TerrainCell to_cell) {
+        return (can_cross_water || !IsWaterAt(to_cell.first, to_cell.second)) &&
+               (!can_enter || can_enter(from_cell, to_cell));
+    };
     const double x = static_cast<double>(from.x) + Width() * 0.5;
     const double y = static_cast<double>(from.y) + Height() * 0.5;
     const double dx = static_cast<double>(to.x) - from.x;
@@ -110,8 +116,10 @@ bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
             column == end->first ? infinity : (column + (step_x > 0) - x) / dx;
         const double next_y =
             row == end->second ? infinity : (row + (step_y > 0) - y) / dy;
-        if (next_x == next_y && (IsWaterAt(column + step_x, row) ||
-                                 IsWaterAt(column, row + step_y))) {
+        const TerrainCell current{column, row};
+        if (next_x == next_y &&
+            (!allows_step(current, {column + step_x, row}) ||
+             !allows_step(current, {column, row + step_y}))) {
             return false;
         }
 
@@ -123,7 +131,7 @@ bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
             row += step_y;
         }
 
-        if (IsWaterAt(column, row)) {
+        if (!allows_step(current, {column, row})) {
             return false;
         }
     }

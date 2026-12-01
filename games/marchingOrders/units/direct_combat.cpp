@@ -27,7 +27,7 @@ void Unit::SetPursuit(svanes::Registry &world, svanes::Entity target) {
 }
 
 void Unit::UpdateDirectCombat(svanes::Registry &world) {
-    if (mode == UnitMode::Moving || current_health <= 0.0F) {
+    if (current_health <= 0.0F) {
         return;
     }
     auto &pose = world.GetComponent<svanes::Transform>(entity);
@@ -50,6 +50,7 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
             !std::isfinite(distance_to_enemy(*combat_target))) {
             combat_target.reset();
             mode = UnitMode::Defending;
+            hold_position = {pose.x, pose.y};
             path.clear();
             UpdateVelocity(world);
             return;
@@ -57,7 +58,9 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
     } else {
         if (combat_target &&
             distance_to_enemy(*combat_target) > rules.attack_range) {
-            pose.rotation = defense_heading;
+            if (mode == UnitMode::Defending) {
+                pose.rotation = defense_heading;
+            }
             combat_target.reset();
         }
 
@@ -74,7 +77,7 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
                     nearest = distance;
                 }
             });
-            if (combat_target) {
+            if (combat_target && mode == UnitMode::Defending) {
                 defense_heading = pose.rotation;
             }
         }
@@ -88,18 +91,18 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
         if (mode == UnitMode::Pursuing) {
             const float distance = std::hypot(dx, dy);
             if (distance > rules.attack_range) {
-                // Finish the detour's turns before tracking the target
-                // directly.
-                if (path.size() <= 1) {
-                    path.assign(1,
-                                svanes::Vector2D{target_pose.x, target_pose.y});
+                const auto now =
+                    world.GetComponent<svanes::Timeline>(entity).GetTotalTics();
+                if (path.empty() || now >= next_path_refresh) {
+                    ReplanPath(world, {target_pose.x, target_pose.y});
                 }
             } else {
                 path.clear();
             }
             UpdateVelocity(world);
         }
-        if ((mode != UnitMode::Pursuing || path.empty()) &&
+        if ((mode == UnitMode::Defending ||
+             (mode == UnitMode::Pursuing && path.empty())) &&
             (dx != 0.0F || dy != 0.0F)) {
             pose.rotation = std::atan2(dy, dx);
         }
