@@ -17,6 +17,7 @@ struct TileMap;
 namespace marching_orders {
 
 struct ControlGrid;
+struct TerritoryOwnership;
 struct UnitState;
 struct City;
 
@@ -34,12 +35,13 @@ struct FogOfWarView {
 };
 
 /**
- * Combines the sight circles of a team's living units and owned cities.
- * Without a team, every living unit and owned city grants sight.
+ * Combines sight from living units, owned cities, and controlled territory.
+ * Without a team, sight is combined across all teams.
  *
  * @param control The grid that defines cell positions and dimensions.
  * @param units The current unit roster, keyed by entity ID.
  * @param cities The match's cities and their owners.
+ * @param territory The owner of each control cell, in row-major order.
  * @param team The local team's ID, or empty to combine the sight of every
  * team.
  *
@@ -49,6 +51,7 @@ FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,
                     const std::map<svanes::Entity, UnitState> &units,
                     const std::vector<City> &cities,
+                    std::span<const TerritoryOwnership> territory,
                     std::optional<std::uint32_t> team);
 
 /**
