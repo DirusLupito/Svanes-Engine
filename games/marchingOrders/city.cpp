@@ -112,8 +112,8 @@ static svanes::Vector2D MoveInland(const Terrain &terrain,
 }
 
 std::vector<Building> StartingBuildings() {
-    return {{BuildingType::Barracks, {-18.0F, -7.0F}},
-            {BuildingType::Factory, {18.0F, -7.0F}}};
+    return {MakeCityBuilding(BuildingType::Barracks),
+            MakeCityBuilding(BuildingType::Factory)};
 }
 
 void City::Capture(std::optional<std::uint32_t> team) {

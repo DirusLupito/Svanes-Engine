@@ -11,6 +11,9 @@
 
 namespace marching_orders {
 
+// Number of cities per silo when calculating the match's silo count.
+constexpr std::size_t kCitiesPerSilo = 10;
+
 std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots) {
     return static_cast<std::uint32_t>(
         std::count_if(slots.begin(), slots.end(), [](const LobbySlot &slot) {
@@ -61,6 +64,29 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                 0, city.buildings.size() - 1}(generator)];
         city.buildings = {building};
     }
+
+    const auto silo = MakeCityBuilding(BuildingType::NuclearSilo);
+    const auto silo_count =
+        (cities.size() + kCitiesPerSilo - 1) / kCitiesPerSilo;
+    std::vector<std::size_t> silo_sites;
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        const auto center = cities[index].position;
+        const auto site = silo.WorldPosition(center);
+        const auto deployment = silo.DeploymentPosition(center);
+        if (terrain.CanTraverse(site, site, false) &&
+            terrain.CanTraverse(deployment, deployment, false)) {
+            silo_sites.push_back(index);
+        }
+    }
+    if (silo_sites.size() < silo_count) {
+        throw std::runtime_error(
+            "Too few cities have land for a nuclear silo.");
+    }
+    std::ranges::shuffle(silo_sites, generator);
+    for (std::size_t index = 0; index < silo_count; ++index) {
+        cities[silo_sites[index]].buildings.push_back(silo);
+    }
+
     auto scenario =
         std::make_unique<Scenario>(terrain, world, std::move(cities));
     for (std::size_t index = 0; index < teams.size(); ++index) {

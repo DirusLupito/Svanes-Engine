@@ -3,6 +3,7 @@
 #include "../units/field_artillery.hpp"
 #include "../units/infantry.hpp"
 #include "../units/mechanized_infantry.hpp"
+#include "../units/nuclear_missile.hpp"
 #include "../units/recon.hpp"
 
 #include <svanes/registry.hpp>
@@ -107,6 +108,8 @@ UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
         return CreateFieldArtilleryVisual(color);
     case UnitType::MechanizedInfantry:
         return CreateMechanizedInfantryVisual(color);
+    case UnitType::NuclearMissile:
+        return CreateNuclearMissileVisual(color);
     case UnitType::Count:
         break;
     }

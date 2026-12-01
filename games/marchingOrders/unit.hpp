@@ -30,6 +30,7 @@ inline constexpr float kUnitMoveEpsilon = 0.5F;
  * - FieldArtillery represents a field artillery unit.
  * - MechanizedInfantry represents infantry mounted in tracked vehicles.
  * - Commander represents a unit that boosts nearby friendly units' morale.
+ * - NuclearMissile represents a missile built at a nuclear silo.
  * - Count is a sentinel value for the number of unit types. It is not a valid
  * unit type.
  */
@@ -40,6 +41,7 @@ enum class UnitType : std::uint8_t {
     FieldArtillery,
     MechanizedInfantry,
     Commander,
+    NuclearMissile,
     Count
 };
 

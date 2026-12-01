@@ -6,6 +6,7 @@
 #include "units/field_artillery.hpp"
 #include "units/infantry.hpp"
 #include "units/mechanized_infantry.hpp"
+#include "units/nuclear_missile.hpp"
 #include "units/recon.hpp"
 
 #include <svanes/collision_system.hpp>
@@ -60,6 +61,8 @@ const UnitRules &RulesFor(UnitType type) {
         return MechanizedInfantryRules;
     case UnitType::Commander:
         return CommanderRules;
+    case UnitType::NuclearMissile:
+        return NuclearMissileRules;
     case UnitType::Count:
         break;
     }
@@ -94,6 +97,9 @@ Unit::Unit(svanes::Registry &world, const Scenario &scenario,
 }
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
+    if (rules.base_speed == 0.0F) {
+        return;
+    }
     if (!scenario.GetTerrain().CellAt(position)) {
         throw std::invalid_argument(
             "Unit cannot enter the requested destination.");

@@ -8,10 +8,22 @@
 #include <optional>
 
 namespace svanes {
+struct CompositeShape2D;
 class Registry;
-}
+} // namespace svanes
 
 namespace marching_orders {
+
+/**
+ * Builds one layer of a building marker for drawing or hit testing.
+ *
+ * @param type The kind of building to display.
+ * @param outline Whether to build the larger silhouette behind the fill.
+ *
+ * @return The layer centered at the marker's local origin, in world units.
+ * @throws std::invalid_argument if the type is unknown.
+ */
+svanes::CompositeShape2D CreateBuildingShape(BuildingType type, bool outline);
 
 /**
  * Displays a building icon at a building's map location.

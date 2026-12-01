@@ -5,8 +5,31 @@
 
 namespace marching_orders {
 
+Building MakeCityBuilding(BuildingType type) {
+    switch (type) {
+    case BuildingType::Barracks:
+        return {type, {-18.0F, -7.0F}};
+    case BuildingType::Factory:
+        return {type, {18.0F, -7.0F}};
+    case BuildingType::NuclearSilo:
+        return {type, {0.0F, -12.0F}};
+    }
+    throw std::invalid_argument("Unknown building type.");
+}
+
 svanes::Vector2D Building::WorldPosition(svanes::Vector2D city_position) const {
     return city_position + offset;
+}
+
+svanes::Vector2D
+Building::DeploymentPosition(svanes::Vector2D city_position) const {
+    auto position = WorldPosition(city_position);
+    if (type == BuildingType::NuclearSilo) {
+        // Keep the parked missile beside the silo so both icons can be
+        // selected.
+        position.y -= 12.0F;
+    }
+    return position;
 }
 
 std::span<const UnitType> Building::ProductionTypes() const {
@@ -18,11 +41,16 @@ std::span<const UnitType> Building::ProductionTypes() const {
     static constexpr std::array factory{UnitType::Armor,
                                         UnitType::MechanizedInfantry};
 
+    // Unit types produced at a nuclear silo.
+    static constexpr std::array silo{UnitType::NuclearMissile};
+
     switch (type) {
     case BuildingType::Barracks:
         return barracks;
     case BuildingType::Factory:
         return factory;
+    case BuildingType::NuclearSilo:
+        return silo;
     }
     throw std::invalid_argument("Unknown building type.");
 }

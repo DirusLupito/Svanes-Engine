@@ -42,9 +42,7 @@ struct LobbySlot {
 std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots);
 
 /**
- * Initializes the match, including creating cities, assigning starting cities
- * to players, and giving starting units. Assigns team IDs to bot seats once
- * the scenario is ready.
+ * Initializes the match.
  *
  * @param terrain The terrain map of the world that is being initialized.
  * @param world The registry containing everything for the match being
@@ -56,6 +54,8 @@ std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots);
  *
  * @throws std::invalid_argument if no seats are occupied or the city count
  * falls outside of the valid range.
+ * @throws std::runtime_error if the terrain cannot accommodate the cities
+ * or silos.
  */
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,

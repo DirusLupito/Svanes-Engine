@@ -24,6 +24,7 @@ add_library(svanes_marching_orders_common STATIC
     units/field_artillery.hpp
     units/infantry.hpp
     units/mechanized_infantry.hpp
+    units/nuclear_missile.hpp
     units/recon.hpp
     utils/influence_map.cpp
     utils/influence_map.hpp
@@ -35,6 +36,8 @@ add_executable(svanes_game_marching_orders
     buildings/barracks.hpp
     buildings/factory.cpp
     buildings/factory.hpp
+    buildings/nuclear_silo.cpp
+    buildings/nuclear_silo.hpp
     client/building_image.cpp
     client/building_image.hpp
     client/building_menu.cpp
@@ -64,6 +67,7 @@ add_executable(svanes_game_marching_orders
     units/field_artillery.cpp
     units/infantry.cpp
     units/mechanized_infantry.cpp
+    units/nuclear_missile.cpp
     units/recon.cpp
 )
 target_link_libraries(svanes_game_marching_orders PRIVATE svanes_marching_orders_common)

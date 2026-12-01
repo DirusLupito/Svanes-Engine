@@ -51,8 +51,8 @@ constexpr std::size_t kCityRecordBytes =
     2 * sizeof(float) + 2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
 // Building types in the order their production queues appear in a snapshot.
-constexpr std::array kBuildingSnapshotOrder{BuildingType::Barracks,
-                                            BuildingType::Factory};
+constexpr std::array kBuildingSnapshotOrder{
+    BuildingType::Barracks, BuildingType::Factory, BuildingType::NuclearSilo};
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -331,7 +331,7 @@ ProductionOrder ProductionOrder::Decode(const svanes::NetworkMessage &message) {
         .city = reader.ReadUint32(),
         .building = static_cast<BuildingType>(reader.ReadUint8()),
         .type = ReadUnitType(reader)};
-    if (reader.Remaining() != 0 || order.building > BuildingType::Factory) {
+    if (reader.Remaining() != 0 || order.building > BuildingType::NuclearSilo) {
         throw std::invalid_argument("Invalid production request.");
     }
     return order;
@@ -484,7 +484,7 @@ void Scenario::QueueProduction(const ProductionOrder &order,
         throw std::invalid_argument("The facility cannot produce that unit.");
     }
     const auto &rules = RulesFor(order.type);
-    const auto position = building->WorldPosition(city.position);
+    const auto position = building->DeploymentPosition(city.position);
     if (!terrain.CanTraverse(position, position, rules.can_cross_water)) {
         throw std::invalid_argument("The facility cannot deploy this unit.");
     }
@@ -586,7 +586,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         const auto &pose = server.world.GetComponent<svanes::Transform>(id);
         const svanes::Vector2D position{pose.x, pose.y};
         unit.SetSupplied(IsSupplied(state.team, position));
-        if (stamp) {
+        if (stamp && unit.GetRules().control_strength != 0.0F) {
             const auto &rules = unit.GetRules();
             server.teams.at(state.team)
                 .influence.Stamp(
@@ -637,8 +637,8 @@ void Scenario::AdvanceProduction(svanes::TicCount elapsed_tics) {
             auto &queue = building.production_queue;
             auto &remaining = building.production_remaining;
             while (!queue.empty() && time >= remaining) {
-                SpawnUnit(building.WorldPosition(city.position), queue.front(),
-                          *city.owner);
+                SpawnUnit(building.DeploymentPosition(city.position),
+                          queue.front(), *city.owner);
                 time -= remaining;
                 queue.pop_front();
                 remaining =
@@ -855,7 +855,7 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
         const bool has_owner = reader.ReadBool();
         const auto team = reader.ReadUint32();
         const auto building_mask = reader.ReadUint8();
-        if (building_mask > 3) {
+        if (building_mask >= (1U << kBuildingSnapshotOrder.size())) {
             throw std::invalid_argument(
                 "Scenario snapshot contains unknown buildings.");
         }
@@ -867,17 +867,12 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
             throw std::invalid_argument(
                 "Scenario snapshot contains invalid city ownership.");
         }
-        auto buildings = StartingBuildings();
-        std::erase_if(buildings, [building_mask](const Building &building) {
-            return (building_mask &
-                    (1U << std::to_underlying(building.type))) == 0;
-        });
+        std::vector<Building> buildings;
         for (const auto type : kBuildingSnapshotOrder) {
-            const auto building =
-                std::ranges::find(buildings, type, &Building::type);
-            if (building == buildings.end()) {
+            if ((building_mask & (1U << std::to_underlying(type))) == 0) {
                 continue;
             }
+            auto &building = buildings.emplace_back(MakeCityBuilding(type));
             const auto queued = reader.ReadUint32();
             if (queued == 0) {
                 continue;
@@ -887,21 +882,21 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
                 throw std::invalid_argument(
                     "Invalid production queue in snapshot.");
             }
-            const auto allowed = building->ProductionTypes();
+            const auto allowed = building.ProductionTypes();
             for (std::uint32_t job = 0; job < queued; ++job) {
                 const auto unit = ReadUnitType(reader);
                 if (std::ranges::find(allowed, unit) == allowed.end()) {
                     throw std::invalid_argument(
                         "Invalid production unit in snapshot.");
                 }
-                building->production_queue.push_back(unit);
+                building.production_queue.push_back(unit);
             }
             if (remaining >
-                RulesFor(building->production_queue.front()).production_time) {
+                RulesFor(building.production_queue.front()).production_time) {
                 throw std::invalid_argument(
                     "Invalid production time in snapshot.");
             }
-            building->production_remaining = remaining;
+            building.production_remaining = remaining;
         }
         received_cities.push_back(
             {.position = position,

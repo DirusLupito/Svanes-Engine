@@ -95,6 +95,9 @@ static svanes::ImageData MakeFogAtlas() {
 static void StampSight(const ControlGrid &control, svanes::Vector2D center,
                        float sight_radius,
                        std::span<std::uint8_t> visible_cells) {
+    if (sight_radius <= 0.0F) {
+        return;
+    }
     // Express the circle in grid units relative to the first cell center.
     const double cell_size = control.cell_size;
     const double x =

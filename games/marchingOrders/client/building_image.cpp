@@ -1,6 +1,7 @@
 #include "building_image.hpp"
 #include "../buildings/barracks.hpp"
 #include "../buildings/factory.hpp"
+#include "../buildings/nuclear_silo.hpp"
 #include "../scenario.hpp"
 
 #include <svanes/registry.hpp>
@@ -42,24 +43,6 @@ constexpr svanes::Color kProductionTrackColor{32, 32, 32};
 constexpr svanes::Color kProductionFillColor{255, 145, 36};
 
 /**
- * Builds one layer of the marker for a building type in world units.
- *
- * @param type The kind of building to display.
- * @param outline Whether to build the larger silhouette behind the fill.
- * @return The layer centered at the marker's local origin.
- * @throws std::invalid_argument if the type is unknown.
- */
-svanes::CompositeShape2D CreateBuildingShape(BuildingType type, bool outline) {
-    switch (type) {
-    case BuildingType::Barracks:
-        return CreateBarracksShape(outline);
-    case BuildingType::Factory:
-        return CreateFactoryShape(outline);
-    }
-    throw std::invalid_argument("Unknown building type.");
-}
-
-/**
  * Adds one render layer of a building marker.
  *
  * @param world The registry that holds the render entity.
@@ -81,6 +64,18 @@ svanes::Entity CreateMarkerLayer(svanes::Registry &world,
 }
 
 } // namespace
+
+svanes::CompositeShape2D CreateBuildingShape(BuildingType type, bool outline) {
+    switch (type) {
+    case BuildingType::Barracks:
+        return CreateBarracksShape(outline);
+    case BuildingType::Factory:
+        return CreateFactoryShape(outline);
+    case BuildingType::NuclearSilo:
+        return CreateNuclearTrefoil(5.0F, outline);
+    }
+    throw std::invalid_argument("Unknown building type.");
+}
 
 BuildingImage::BuildingImage(svanes::Registry &world, const Building &building,
                              svanes::Vector2D city_position) {

@@ -10,6 +10,9 @@
 namespace marching_orders {
 
 void Unit::SetPursuit(svanes::Registry &world, svanes::Entity target) {
+    if (rules.base_speed == 0.0F) {
+        return;
+    }
     if (current_health <= 0.0F) {
         throw std::invalid_argument("This unit cannot pursue enemies.");
     }

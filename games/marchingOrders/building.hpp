@@ -17,8 +17,9 @@ namespace marching_orders {
  * MEMBERS:
  * - Barracks is an infantry making facility.
  * - Factory is a tank making facility.
+ * - NuclearSilo produces nuclear missiles.
  */
-enum class BuildingType : std::uint8_t { Barracks, Factory };
+enum class BuildingType : std::uint8_t { Barracks, Factory, NuclearSilo };
 
 /**
  * Describes a building placed on the map.
@@ -41,6 +42,15 @@ struct Building {
     svanes::Vector2D WorldPosition(svanes::Vector2D city_position) const;
 
     /**
+     * Locates the point where a completed unit appears.
+     *
+     * @param city_position The city's center in world coordinates.
+     *
+     * @return The deployment point in world coordinates.
+     */
+    svanes::Vector2D DeploymentPosition(svanes::Vector2D city_position) const;
+
+    /**
      * Lists the units this type of building can produce.
      *
      * @return The supported unit types in production menu order.
@@ -59,5 +69,15 @@ struct Building {
     std::deque<UnitType> production_queue;
     svanes::TicCount production_remaining = 0;
 };
+
+/**
+ * Creates a facility at its standard offset from a city center.
+ *
+ * @param type The kind of facility to place.
+ *
+ * @return The building with an empty production queue.
+ * @throws std::invalid_argument if the building type is unknown.
+ */
+Building MakeCityBuilding(BuildingType type);
 
 } // namespace marching_orders

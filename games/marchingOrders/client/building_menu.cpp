@@ -1,7 +1,6 @@
 #include "building_menu.hpp"
-#include "../buildings/barracks.hpp"
-#include "../buildings/factory.hpp"
 #include "../scenario.hpp"
+#include "building_image.hpp"
 #include "unit_image.hpp"
 
 #include <svanes/MenuUtilities/text_label.hpp>
@@ -23,10 +22,14 @@ static constexpr float kMenuWidth = 360.0F;
 static constexpr float kRowHeight = 60.0F;
 static constexpr std::int32_t kMenuZOrder = 20;
 
+// Production menu titles indexed by building type.
+static constexpr std::array kBuildingNames{"Barracks", "Factory",
+                                           "Nuclear silo"};
+
 // Unit names shown on production menu buttons, indexed by unit type.
-static constexpr std::array kUnitNames{"Infantry",      "Armor",
-                                       "Recon",         "Field artillery",
-                                       "Mech infantry", "Commander"};
+static constexpr std::array kUnitNames{
+    "Infantry",      "Armor",     "Recon",          "Field artillery",
+    "Mech infantry", "Commander", "Nuclear missile"};
 
 static bool Contains(svanes::Rectangle2D bounds, svanes::Vector2D point) {
     return std::abs(point.x - bounds.x) <= bounds.width * 0.5F &&
@@ -96,9 +99,8 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
     Close(context.world);
     city_index = city_id;
     building_index = building_id;
-    const bool factory =
-        city.buildings[building_id].type == BuildingType::Factory;
-    options = city.buildings[building_id].ProductionTypes();
+    const auto &building = city.buildings[building_id];
+    options = building.ProductionTypes();
     const float height = 76.0F + kRowHeight * options.size();
     const auto add_shape = [&](svanes::SolidShape shape,
                                svanes::Vector2D position,
@@ -128,7 +130,7 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
                .geometry =
                    svanes::Rectangle2D{.width = kMenuWidth, .height = height}},
               {}, kMenuZOrder);
-    title = add_label(factory ? "Factory" : "Barracks",
+    title = add_label(kBuildingNames.at(std::to_underlying(building.type)),
                       {0.0F, -height * 0.5F + 26.0F},
                       svanes::TextAlignment::Center);
     add_label("X", {kMenuWidth * 0.5F - 24.0F, -height * 0.5F + 26.0F},
@@ -174,9 +176,7 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
                  building_id < city.buildings.size(); ++building_id) {
                 const auto &building = city.buildings[building_id];
                 const auto position = building.WorldPosition(city.position);
-                const auto shape = building.type == BuildingType::Factory
-                                       ? CreateFactoryShape(true)
-                                       : CreateBarracksShape(true);
+                const auto shape = CreateBuildingShape(building.type, true);
                 const auto bounds = svanes::ComputeBounds(
                     shape, {.x = position.x, .y = position.y});
                 if (bounds &&
@@ -231,8 +231,7 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
     const auto &building = cities[*city_index].buildings[building_index];
     auto &title_text =
         context.world.GetComponent<svanes::TextLabel>(title).text;
-    title_text =
-        building.type == BuildingType::Factory ? "Factory" : "Barracks";
+    title_text = kBuildingNames.at(std::to_underlying(building.type));
     if (!building.production_queue.empty()) {
         title_text += " (" + std::to_string(building.production_queue.size()) +
                       " queued)";
