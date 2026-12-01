@@ -62,14 +62,15 @@ public:
                 svanes::Vector2D position);
 
     /**
-     * Selects all friendly units whose type is already in the selection.
+     * Selects friendly units of the currently selected types whose centers are
+     * inside the camera viewport.
      *
-     * @param world The registry containing the unit symbols.
+     * @param context The camera and registry for the current frame.
      * @param units The current scenario roster.
      * @param images The symbols used to display the selection.
      * @param team The local player's team.
      */
-    void SelectSameTypes(svanes::Registry &world,
+    void SelectSameTypes(const svanes::ClientFrameContext &context,
                          const std::map<svanes::Entity, UnitState> &units,
                          std::map<svanes::Entity, UnitImage> &images,
                          std::uint32_t team);

@@ -170,9 +170,11 @@ void UnitSelection::SetSelectedUnits(
 }
 
 void UnitSelection::SelectSameTypes(
-    svanes::Registry &world, const std::map<svanes::Entity, UnitState> &units,
+    const svanes::ClientFrameContext &context,
+    const std::map<svanes::Entity, UnitState> &units,
     std::map<svanes::Entity, UnitImage> &images, std::uint32_t team) {
-    if (selected_units.empty()) {
+    if (selected_units.empty() || context.output_width <= 0 ||
+        context.output_height <= 0) {
         return;
     }
 
@@ -181,14 +183,17 @@ void UnitSelection::SelectSameTypes(
         selected_types.set(std::to_underlying(units.at(id).type));
     }
 
+    const auto bounds = context.camera.ScreenToWorld(context.camera.Viewport());
     std::vector<svanes::Entity> matching_units;
     for (const auto &[id, unit] : units) {
         if (unit.team == team &&
-            selected_types.test(std::to_underlying(unit.type))) {
+            selected_types.test(std::to_underlying(unit.type)) &&
+            std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
+            std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {
             matching_units.push_back(id);
         }
     }
-    SetSelectedUnits(world, images, std::move(matching_units));
+    SetSelectedUnits(context.world, images, std::move(matching_units));
 }
 
 std::span<const svanes::Entity> UnitSelection::SelectedUnits() const {

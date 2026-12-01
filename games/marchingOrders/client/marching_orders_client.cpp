@@ -48,13 +48,13 @@ constexpr float kMinimumTerritoryBorderPixels = 1.5F;
 // Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
 
-// Input chord using left Ctrl and Z to select units of the currently selected
-// types.
+// Input chord using left Ctrl and Z to select on-screen units of the currently
+// selected types.
 const auto kSelectSameTypesLeft =
     svanes::Chord::AllDown(svanes::Key::LeftControl, svanes::Key::Z);
 
-// Input chord using right Ctrl and Z to select units of the currently selected
-// types.
+// Input chord using right Ctrl and Z to select on-screen units of the currently
+// selected types.
 const auto kSelectSameTypesRight =
     svanes::Chord::AllDown(svanes::Key::RightControl, svanes::Key::Z);
 
@@ -442,7 +442,7 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
                      {position.x, position.y});
     if (context.input.WasTriggered(kSelectSameTypesLeft) ||
         context.input.WasTriggered(kSelectSameTypesRight)) {
-        selection.SelectSameTypes(context.world, units, unit_images, client_id);
+        selection.SelectSameTypes(context, units, unit_images, client_id);
     }
     if (context.network.IsConnected() &&
         context.input.WasPressed(svanes::Key::P)) {
