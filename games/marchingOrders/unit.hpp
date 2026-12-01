@@ -87,6 +87,7 @@ struct UnitRules {
     float attack_range = 20.0F;
     float attack_damage = 5.0F;
     float attack_speed = 1.0F;
+    std::uint32_t cost = 0;
 };
 
 /**

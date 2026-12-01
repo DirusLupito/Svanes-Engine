@@ -1,5 +1,7 @@
 #include "economy_system.hpp"
 
+#include <stdexcept>
+
 namespace marching_orders {
 
 // Currency paid by each owned city at each income tick.
@@ -7,6 +9,14 @@ constexpr std::uint32_t kCityIncome = 10;
 
 void EconomySystem::RegisterTeam(std::uint32_t team) {
     balances.try_emplace(team, 0);
+}
+
+void EconomySystem::Spend(std::uint32_t team, std::uint32_t amount) {
+    const auto balance = balances.find(team);
+    if (balance == balances.end() || balance->second < amount) {
+        throw std::invalid_argument("Team cannot afford this purchase.");
+    }
+    balance->second -= amount;
 }
 
 void EconomySystem::Advance(std::span<const City> cities,

@@ -5,7 +5,11 @@
 namespace marching_orders {
 
 // Gameplay rules for commanders.
-inline constexpr UnitRules CommanderRules = InfantryRules;
+inline constexpr UnitRules CommanderRules = [] {
+    auto rules = InfantryRules;
+    rules.cost = 100;
+    return rules;
+}();
 
 /**
  * Checks whether a living friendly commander is close enough to boost morale.

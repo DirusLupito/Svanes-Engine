@@ -22,6 +22,8 @@ public:
      */
     void RegisterTeam(std::uint32_t team);
 
+    void Spend(std::uint32_t team, std::uint32_t amount);
+
     /**
      * Advances the income timer and pays each owned city when a payment is
      * due.

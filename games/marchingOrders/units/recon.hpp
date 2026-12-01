@@ -17,7 +17,8 @@ inline constexpr UnitRules ReconRules{.base_speed = 120.0F,
                                       .sight_radius =
                                           2.0F * UnitRules{}.sight_radius,
                                       .max_health = 70.0F,
-                                      .attack_damage = 3.0F};
+                                      .attack_damage = 3.0F,
+                                      .cost = 15};
 
 /**
  * Creates the reconnaissance symbol for the client's map.

@@ -87,6 +87,7 @@ struct MoveOrder {
 struct SpawnOrder {
     svanes::Vector2D position;
     UnitType type;
+    bool purchase = false;
 
     /**
      * Encodes the spawn order for delivery to the server.
@@ -331,7 +332,7 @@ public:
      * @throws std::logic_error if called on a client scenario.
      */
     svanes::Entity SpawnUnit(svanes::Vector2D position, UnitType type,
-                             std::uint32_t team = 0);
+                             std::uint32_t team = 0, bool purchase = false);
 
     /**
      * Removes a unit from the server simulation and subsequent snapshots.
