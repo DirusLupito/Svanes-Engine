@@ -13,11 +13,12 @@ namespace {
  *
  * @param unit The unit's current state.
  * @param team The ordering team.
- * @return True if the unit is alive and belongs to the ordering team.
+ * @return True if the unit is alive and belongs to the ordering team. Ships
+ * are left free to carry the team's land units.
  */
 bool CanAssignUnit(const UnitState &unit, std::uint32_t team) {
     return unit.team == team && unit.current_health > 0.0F &&
-           unit.type != UnitType::NuclearMissile;
+           unit.type != UnitType::NuclearMissile && unit.type != UnitType::Ship;
 }
 
 /**
@@ -35,8 +36,8 @@ float SquaredDistance(const UnitState &unit, svanes::Vector2D position) {
 }
 
 /**
- * Orders infantry from idle barracks, then buys armor from idle factories
- * with the remaining budget.
+ * Orders infantry from idle barracks, then ships from idle dockyards, then
+ * buys armor from idle factories with the remaining budget.
  *
  * @param scenario The current cities, queues, and balances.
  * @param team The team placing the orders.
@@ -54,6 +55,7 @@ void QueueUnits(const Scenario &scenario, std::uint32_t team,
     // Facility and unit pairs in spending order.
     constexpr std::array production{
         std::pair{BuildingType::Barracks, UnitType::Infantry},
+        std::pair{BuildingType::Dockyard, UnitType::Ship},
         std::pair{BuildingType::Factory, UnitType::Armor}};
     for (const auto &[building_type, unit_type] : production) {
         const auto cost = RulesFor(unit_type).cost;
