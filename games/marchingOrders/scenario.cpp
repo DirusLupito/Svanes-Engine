@@ -480,7 +480,7 @@ void Scenario::UpdateUnitMovement(
     svanes::HGrid2D grid;
     grid.Rebuild(entries);
     auto pairs = grid.BuildCollisionPairs(parallel_for);
-    
+
     // We sort using entity order so nearby collision contacts resolve
     // in the same order regardless of the broad phase.
     std::sort(pairs.begin(), pairs.end());

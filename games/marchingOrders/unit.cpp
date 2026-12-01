@@ -80,8 +80,8 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
         entity, svanes::Kinematic2D{
                     .max_speed = svanes::PerSecondToPerTic(rules.base_speed)});
 
-    // So both circles share a center. Thus the outer contact depth also tells us
-    // whether the smaller body circles overlap.
+    // So both circles share a center. Thus the outer contact depth also tells
+    // us whether the smaller body circles overlap.
     world.AddComponent<svanes::Collider2D>(
         entity,
         svanes::Collider2D{svanes::Circle2D{.radius = kUnitSpacingRadius}});
