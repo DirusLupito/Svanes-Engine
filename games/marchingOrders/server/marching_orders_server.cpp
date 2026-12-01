@@ -1,4 +1,5 @@
 #include "marching_orders_server.hpp"
+#include "../ai/basic_ai.hpp"
 #include "../ai/idle_ai.hpp"
 #include "../match_setup.hpp"
 
@@ -28,6 +29,8 @@ using AIFactory = std::unique_ptr<AI>();
 
 // Maps each offered AI name to the factory that creates it at match start.
 const std::map<std::string_view, AIFactory *> kAIChoices{
+    {BasicAI::kName,
+     []() -> std::unique_ptr<AI> { return std::make_unique<BasicAI>(); }},
     {IdleAI{}.Name(),
      []() -> std::unique_ptr<AI> { return std::make_unique<IdleAI>(); }}};
 
@@ -300,7 +303,8 @@ void MarchingOrdersServer::PhysicsUpdate(
                                                context.parallel_for);
                 context.events.DispatchEvents();
             }
-            // Combat, territory, and the snapshot use the corrected unit positions.
+            // Combat, territory, and the snapshot use the corrected unit
+            // positions.
             scenario->Advance(svanes::DefaultPhysicsStepTics);
             // Check for surviving players to determine if the match should end.
             std::set<svanes::ClientId> surviving;
