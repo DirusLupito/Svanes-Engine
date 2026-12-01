@@ -18,7 +18,7 @@ int main(int argc, char *argv[]) {
         return usage();
     }
 
-    std::uint32_t player_count = 3;
+    std::uint32_t player_count = 10;
     if (argc >= 2) {
         const std::string_view text = argv[1];
         const auto [end, error] = std::from_chars(
