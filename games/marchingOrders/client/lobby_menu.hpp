@@ -35,11 +35,13 @@ public:
      * @param context The game context that the menu will use for input.
      * @param player_count The number of players that are currently connected to
      * the session.
+     * @param city_count The number of cities to be created for this match
      * @param spectator Indicates if a joining player should be a spectator and
      * thus not have access to setup controls.
      */
     void Update(const svanes::ClientFrameContext &context,
-                std::uint32_t player_count, bool spectator);
+                std::uint32_t player_count, std::uint32_t city_count,
+                bool spectator);
 
     /**
      * Handles closing the menu on match start.
@@ -50,10 +52,16 @@ public:
 
 private:
     // All shapes used to construct the menu
-    std::array<svanes::Entity, 2> shapes{};
+    std::array<svanes::Entity, 4> shapes{};
 
     // All labels displayed on the menu
-    std::array<svanes::Entity, 3> labels{};
+    std::array<svanes::Entity, 4> labels{};
+
+    // The value of the city selection slider, to be used to determine city count.
+    std::uint32_t slider_value = 0;
+
+    // Bool indicating whether the slider is currently being adjusted.
+    bool dragging = false;
 };
 
 } // namespace marching_orders

@@ -9,6 +9,7 @@
 #include <svanes/physics_system.hpp>
 #include <svanes/registry.hpp>
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -45,6 +46,11 @@ svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
         spectators.insert(context.client);
     } else {
         players.insert(context.client);
+        const auto count = static_cast<std::uint32_t>(players.size());
+        if (city_count == 0) {
+            city_count = 2 * count;
+        }
+        city_count = std::clamp(city_count, count, 3 * count);
     }
     std::cout << "Accepting marchingOrders client " << context.client
               << (spectator ? " as a spectator" : "") << ".\n"
@@ -58,6 +64,10 @@ void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,
                                             svanes::ClientId client) {
     players.erase(client);
     spectators.erase(client);
+    if (!scenario) {
+        const auto count = static_cast<std::uint32_t>(players.size());
+        city_count = std::clamp(city_count, count, 3 * count);
+    }
     std::cout << "marchingOrders client " << client << " disconnected.\n"
               << std::flush;
 }
@@ -67,10 +77,25 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
         try {
             svanes::MessageReader reader(input.message);
             const auto type = static_cast<OrderType>(reader.ReadUint8());
-            if (!scenario && type != OrderType::Start) {
+            if (!scenario && type != OrderType::Start &&
+                type != OrderType::SetCityCount) {
                 throw std::invalid_argument("The match has not started.");
             }
             switch (type) {
+            case OrderType::SetCityCount: {
+                if (scenario || !players.contains(input.client)) {
+                    throw std::invalid_argument(
+                        "Client cannot change lobby settings.");
+                }
+                const auto requested = reader.ReadUint32();
+                if (reader.Remaining() != 0 || requested < players.size() ||
+                    requested > 3 * players.size()) {
+                    throw std::invalid_argument(
+                        "City count is outside the lobby range.");
+                }
+                city_count = requested;
+                break;
+            }
             case OrderType::Start: {
                 if (reader.Remaining() != 0 ||
                     !players.contains(input.client)) {
@@ -79,8 +104,8 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 if (!scenario) {
                     const std::vector<std::uint32_t> teams(players.begin(),
                                                            players.end());
-                    scenario =
-                        CreateMatch(Terrain::Get(), context.world, teams);
+                    scenario = CreateMatch(Terrain::Get(), context.world, teams,
+                                           city_count);
                 }
                 break;
             }
@@ -153,6 +178,7 @@ void MarchingOrdersServer::PhysicsUpdate(
         writer.WriteBytes(snapshot.bytes);
     } else {
         writer.WriteUint32(static_cast<std::uint32_t>(players.size()));
+        writer.WriteUint32(city_count);
     }
     context.network.Broadcast(writer.Finish());
 }

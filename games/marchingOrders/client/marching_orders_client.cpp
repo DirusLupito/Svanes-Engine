@@ -398,7 +398,9 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             received_snapshot = true;
         } else if (!match_started) {
             lobby_players = reader.ReadUint32();
-            if (reader.Remaining() != 0) {
+            lobby_cities = reader.ReadUint32();
+            if (reader.Remaining() != 0 || lobby_cities < lobby_players ||
+                lobby_cities > 3 * lobby_players) {
                 throw std::invalid_argument(
                     "Lobby snapshot has unexpected data.");
             }
@@ -408,7 +410,7 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         quit = true;
     }
     if (!match_started) {
-        lobby_menu.Update(context, lobby_players, spectator);
+        lobby_menu.Update(context, lobby_players, lobby_cities, spectator);
         return;
     }
     UpdateTerritoryView(context, received_snapshot);

@@ -38,7 +38,13 @@ svanes::Color TeamColor(std::uint32_t team);
  * - Spawn requests a new unit at a position on the map.
  * - Pursue directs an existing unit to follow and attack an enemy unit.
  */
-enum class OrderType : std::uint8_t { Move, Spawn, Pursue, Start };
+enum class OrderType : std::uint8_t {
+    Move,
+    Spawn,
+    Pursue,
+    Start,
+    SetCityCount
+};
 
 /**
  * Directs a unit to a position on the map.

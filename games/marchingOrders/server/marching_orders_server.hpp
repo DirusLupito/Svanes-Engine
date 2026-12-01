@@ -76,6 +76,7 @@ private:
     std::set<svanes::ClientId> spectators;
 
     std::uint32_t player_count;
+    std::uint32_t city_count = 0;
 };
 
 } // namespace marching_orders

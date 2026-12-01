@@ -148,6 +148,7 @@ private:
 
     LobbyMenu lobby_menu;
     std::uint32_t lobby_players = 0;
+    std::uint32_t lobby_cities = 0;
     bool match_started = false;
 
     // The type requested by the next spawn, starting with infantry.

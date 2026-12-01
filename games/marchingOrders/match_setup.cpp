@@ -5,31 +5,30 @@
 #include <random>
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
 namespace marching_orders {
 
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,
-                                      std::span<const std::uint32_t> players) {
-    if (players.empty()) {
-        throw std::invalid_argument("A match needs at least one player.");
+                                      std::span<const std::uint32_t> players,
+                                      std::uint32_t city_count) {
+    if (players.empty() || city_count < players.size() ||
+        city_count > 3 * players.size()) {
+        throw std::invalid_argument(
+            "City count must be between one and three per player.");
     }
-    auto sites = CreateStartingCities(
-        terrain, static_cast<std::uint32_t>(players.size()) * 2);
-    std::vector<City> cities;
-    cities.reserve(sites.size());
-    for (std::size_t index = 0; index < sites.size(); index += 2) {
-        cities.push_back(std::move(sites[index]));
+    auto cities = CreateStartingCities(terrain, city_count);
+    for (std::size_t index = 0; index < players.size(); ++index) {
+        std::swap(cities[index],
+                  cities[index * cities.size() / players.size()]);
     }
     std::mt19937 generator{std::random_device{}()};
-    for (std::size_t index = 1; index < sites.size(); index += 2) {
-        auto &city = sites[index];
+    for (std::size_t index = players.size(); index < cities.size(); ++index) {
+        auto &city = cities[index];
         const auto building =
             city.buildings[std::uniform_int_distribution<std::size_t>{
                 0, city.buildings.size() - 1}(generator)];
         city.buildings = {building};
-        cities.push_back(std::move(city));
     }
     auto scenario =
         std::make_unique<Scenario>(terrain, world, std::move(cities));

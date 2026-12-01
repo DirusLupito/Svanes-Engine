@@ -21,11 +21,15 @@ class Terrain;
  * @param world The registry containing everything for the match being
  * initialized.
  * @param players The IDs of the players participating in the match.
+ * @param city_count The number of cities to be created for this match.
  *
  * @return The constructed game scenario.
+ *
+ * @throws std::invalid_argument if the player list is empty or the city count falls outside of the valid range.
  */
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,
-                                      std::span<const std::uint32_t> players);
+                                      std::span<const std::uint32_t> players,
+                                      std::uint32_t city_count);
 
 } // namespace marching_orders
