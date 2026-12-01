@@ -23,7 +23,8 @@ inline constexpr std::size_t kMaxPlayerNameLength = 20;
  *
  * FIELDS:
  * - player is the human client's ID, or empty when no human holds the seat.
- * - bot_name is the selected AI's display name, or empty when no AI is selected.
+ * - bot_name is the selected AI's display name, or empty when no AI is
+ * selected.
  * - bot_team is the bot's team ID, assigned at match start for AI seats.
  */
 struct LobbySlot {

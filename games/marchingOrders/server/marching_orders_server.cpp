@@ -26,7 +26,7 @@ namespace {
 using AIFactory = std::unique_ptr<AI>();
 
 // Maps each offered AI name to the factory that creates it at match start.
-const std::map<std::string_view, AIFactory*> kAIChoices{
+const std::map<std::string_view, AIFactory *> kAIChoices{
     {IdleAI{}.Name(),
      []() -> std::unique_ptr<AI> { return std::make_unique<IdleAI>(); }}};
 
