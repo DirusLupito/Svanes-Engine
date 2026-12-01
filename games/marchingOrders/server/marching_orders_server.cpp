@@ -89,6 +89,9 @@ void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,
 void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
     for (const auto &input : context.network.PollInputs()) {
         try {
+            if (spectators.contains(input.client)) {
+                throw std::invalid_argument("Spectators cannot issue orders.");
+            }
             svanes::MessageReader reader(input.message);
             const auto type = static_cast<OrderType>(reader.ReadUint8());
             if (!scenario && type != OrderType::Start &&
@@ -190,11 +193,6 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
             }
             case OrderType::Spawn: {
                 const auto order = SpawnOrder::Decode(input.message);
-                if (spectators.contains(input.client)) {
-                    throw std::invalid_argument(
-                        "Spectators cannot spawn units.");
-                }
-
                 // The sender's client ID determines which team owns the unit.
                 scenario->SpawnUnit(order.position, order.type, input.client);
                 break;
