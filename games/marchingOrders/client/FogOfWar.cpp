@@ -126,6 +126,43 @@ static void StampSight(const ControlGrid &control, svanes::Vector2D center,
 }
 
 /**
+ * Reveals each owned cell and its immediate neighbors, including diagonals.
+ *
+ * @param control The grid containing the territory cells.
+ * @param territory The ownership of each control cell in row-major order.
+ * @param team The viewing team, or empty to use every team's territory.
+ * @param visible_cells The row-major visibility values to update.
+ */
+static void StampTerritorySight(const ControlGrid &control,
+                                std::span<const TerritoryOwnership> territory,
+                                std::optional<std::uint32_t> team,
+                                std::span<std::uint8_t> visible_cells) {
+    for (std::uint32_t row = 0; row < control.rows; ++row) {
+        const auto top = std::max(row, 1U) - 1;
+        const auto bottom = std::min(row + 2, control.rows);
+        for (std::uint32_t column = 0; column < control.columns; ++column) {
+            const auto index =
+                static_cast<std::size_t>(row) * control.columns + column;
+            const auto owner = territory[index].team;
+            if (!owner || (team && owner != team)) {
+                continue;
+            }
+
+            const auto left = std::max(column, 1U) - 1;
+            const auto right = std::min(column + 2, control.columns);
+            for (auto neighbor_row = top; neighbor_row < bottom;
+                 ++neighbor_row) {
+                const auto start =
+                    static_cast<std::size_t>(neighbor_row) * control.columns +
+                    left;
+                std::ranges::fill(visible_cells.subspan(start, right - left),
+                                  1);
+            }
+        }
+    }
+}
+
+/**
  * Tests visibility of the cell that contains a unit's center.
  *
  * @param control The grid that defines the map extents and cell boundaries.
@@ -156,6 +193,7 @@ FogOfWarView
 ComputeFogOfWarView(const ControlGrid &control,
                     const std::map<svanes::Entity, UnitState> &units,
                     const std::vector<City> &cities,
+                    std::span<const TerritoryOwnership> territory,
                     std::optional<std::uint32_t> team) {
     FogOfWarView view;
     view.visible_cells.resize(static_cast<std::size_t>(control.columns) *
@@ -174,6 +212,7 @@ ComputeFogOfWarView(const ControlGrid &control,
                        view.visible_cells);
         }
     }
+    StampTerritorySight(control, territory, team, view.visible_cells);
 
     // Given the visible cells, find which enemy units are visible to us.
     for (const auto &[id, unit] : units) {
