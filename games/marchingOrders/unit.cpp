@@ -225,17 +225,12 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
 }
 
 void Unit::ResolveCollision(svanes::Registry &world, Unit &other,
+                            const svanes::Collision2D &contact,
                             svanes::TicCount delta_tics) {
-    const auto contacts = svanes::DetectCollisions(
-        world.GetComponent<svanes::Collider2D>(entity).geometry,
-        world.GetComponent<svanes::Transform>(entity),
-        world.GetComponent<svanes::Collider2D>(other.entity).geometry,
-        world.GetComponent<svanes::Transform>(other.entity));
-    if (contacts.empty() || contacts.front().penetration_depth <= 0.0F) {
+    if (contact.penetration_depth <= 0.0F) {
         return;
     }
 
-    const auto &contact = contacts.front();
     const float body_depth = contact.penetration_depth -
                              2.0F * (kUnitSpacingRadius - kUnitBodyRadius);
     if (body_depth > 0.0F) {

@@ -1,9 +1,15 @@
 #include "marching_orders_server.hpp"
 
+#include <svanes/collision_pass.hpp>
+#include <svanes/events/collision_event.hpp>
+#include <svanes/events/event_handler_wrapper.hpp>
+#include <svanes/events/event_manager.hpp>
 #include <svanes/network/message_serialization.hpp>
 #include <svanes/physics_system.hpp>
+#include <svanes/registry.hpp>
 
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
 namespace marching_orders {
@@ -13,6 +19,21 @@ MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count)
 
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
     scenario.emplace(Terrain::Get(), context.world, player_count);
+    context.events.Subscribe(
+        std::make_unique<svanes::EventHandlerWrapper<svanes::CollisionEvent>>(
+            [&world = context.world](const svanes::CollisionEvent &event) {
+                const auto &pair = event.collision;
+                if (!world.HasComponent<Unit>(pair.a) ||
+                    !world.HasComponent<Unit>(pair.b)) {
+                    return;
+                }
+                auto &a = world.GetComponent<Unit>(pair.a);
+                auto &b = world.GetComponent<Unit>(pair.b);
+                for (const auto &contact : pair.collisions) {
+                    a.ResolveCollision(world, b, contact,
+                                       svanes::DefaultPhysicsStepTics);
+                }
+            }));
     std::cout << "Hello, world! marchingOrders server.\n" << std::flush;
 }
 
@@ -94,7 +115,14 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
 
 void MarchingOrdersServer::PhysicsUpdate(
     const svanes::ServerPhysicsContext &context) {
-    scenario->Advance(svanes::DefaultPhysicsStepTics, context.parallel_for);
+    const auto colliders = scenario->UpdateUnitMovement();
+    if (colliders.size() > 1) {
+        svanes::DetectEntityCollisions(context.world, colliders, context.events,
+                                       context.parallel_for);
+        context.events.DispatchEvents();
+    }
+    // Combat, territory, and the snapshot use the corrected unit positions.
+    scenario->Advance(svanes::DefaultPhysicsStepTics);
     context.network.Broadcast(scenario->MakeSnapshot());
 }
 

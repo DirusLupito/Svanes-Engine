@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace svanes {
+struct Collision2D;
 class Registry;
 }
 
@@ -168,9 +169,12 @@ public:
      *
      * @param world The registry containing both units.
      * @param other The other unit in the collision pair.
+     * @param contact The outer circle contact, with its normal pointing toward
+     * this unit.
      * @param delta_tics The duration of a physics step in microseconds.
      */
     void ResolveCollision(svanes::Registry &world, Unit &other,
+                          const svanes::Collision2D &contact,
                           svanes::TicCount delta_tics);
 
     /**
