@@ -2,6 +2,7 @@
 
 #include <svanes/entity.hpp>
 #include <svanes/geometry/rectangle_geometry.hpp>
+#include <svanes/timeline_system.hpp>
 #include <svanes/vector2d.hpp>
 
 #include <cstdint>
@@ -16,6 +17,10 @@ class Registry;
 } // namespace svanes
 
 namespace marching_orders {
+
+// Maximum time between presses in double-tap selection shortcuts.
+inline constexpr svanes::TicCount kDoubleTapWindow =
+    3 * svanes::TicsPerSecond / 10;
 
 class UnitImage;
 struct UnitState;
@@ -62,18 +67,19 @@ public:
                 svanes::Vector2D position);
 
     /**
-     * Selects friendly units of the currently selected types whose centers are
-     * inside the camera viewport.
+     * Selects friendly units whose centers are inside the camera viewport.
      *
      * @param context The camera and registry for the current frame.
      * @param units The current scenario roster.
      * @param images The symbols used to display the selection.
      * @param team The local player's team.
+     * @param match_selected_types Whether to select only types in the current
+     * selection.
      */
-    void SelectSameTypes(const svanes::ClientFrameContext &context,
-                         const std::map<svanes::Entity, UnitState> &units,
-                         std::map<svanes::Entity, UnitImage> &images,
-                         std::uint32_t team);
+    void SelectInView(const svanes::ClientFrameContext &context,
+                      const std::map<svanes::Entity, UnitState> &units,
+                      std::map<svanes::Entity, UnitImage> &images,
+                      std::uint32_t team, bool match_selected_types);
 
     /**
      * Retrieves the units in the current selection.

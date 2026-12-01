@@ -14,9 +14,6 @@ namespace marching_orders {
 
 namespace {
 
-// Maximum time between the two presses of a group key.
-constexpr svanes::TicCount kDoubleTapWindow = 3 * svanes::TicsPerSecond / 10;
-
 // Number-row keys indexed by control group number.
 constexpr std::array kGroupKeys{svanes::Key::Digit0, svanes::Key::Digit1,
                                 svanes::Key::Digit2, svanes::Key::Digit3,
@@ -183,10 +180,6 @@ constexpr std::array kGroupDoubleTaps{
     &kGroup8DoubleTap, &kGroup9DoubleTap};
 
 } // namespace
-
-void ControlGroups::Initialize(svanes::InputManager &input) {
-    input.SetChordWindow(kDoubleTapWindow);
-}
 
 void ControlGroups::Update(const svanes::ClientFrameContext &context,
                            const std::map<svanes::Entity, UnitState> &units,

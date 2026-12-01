@@ -58,6 +58,11 @@ const auto kSelectSameTypesLeft =
 const auto kSelectSameTypesRight =
     svanes::Chord::AllDown(svanes::Key::RightControl, svanes::Key::Z);
 
+// Input chord for selecting every friendly unit on screen with two Q presses.
+const auto kSelectAllInView = svanes::Chord::Then(
+    svanes::Chord::Press(svanes::Key::Q), svanes::Chord::Press(svanes::Key::Q),
+    kDoubleTapWindow, svanes::Chord::InterveningPresses::Reject);
+
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     textures = &context.assets;
     const auto &map = scenario.GetTerrain();
@@ -102,7 +107,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
             .visible = false});
 
     selection.Initialize(context.world);
-    control_groups.Initialize(context.input);
+    context.input.SetChordWindow(kDoubleTapWindow);
     line_move.Initialize(context.world);
 
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
@@ -416,9 +421,13 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         context.camera.ScreenToWorld({mouse.x, mouse.y, 0.0F, 0.0F});
     selection.Update(context, units, unit_images, client_id,
                      {position.x, position.y});
-    if (context.input.WasTriggered(kSelectSameTypesLeft) ||
+    const bool select_all_in_view =
+        context.input.WasTriggered(kSelectAllInView);
+    if (select_all_in_view ||
+        context.input.WasTriggered(kSelectSameTypesLeft) ||
         context.input.WasTriggered(kSelectSameTypesRight)) {
-        selection.SelectSameTypes(context, units, unit_images, client_id);
+        selection.SelectInView(context, units, unit_images, client_id,
+                               !select_all_in_view);
     }
     if (context.network.IsConnected() &&
         context.input.WasPressed(svanes::Key::P)) {

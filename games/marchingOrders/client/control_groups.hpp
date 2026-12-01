@@ -9,7 +9,6 @@
 
 namespace svanes {
 struct ClientFrameContext;
-class InputManager;
 } // namespace svanes
 
 namespace marching_orders {
@@ -23,13 +22,6 @@ struct UnitState;
  */
 class ControlGroups {
 public:
-    /**
-     * Configures input history for recognizing consecutive group recalls.
-     *
-     * @param input The client's input manager.
-     */
-    void Initialize(svanes::InputManager &input);
-
     /**
      * Handles input for saving and recalling control groups, and panning the
      * camera to the control group.

@@ -169,25 +169,30 @@ void UnitSelection::SetSelectedUnits(
     selected_units = std::move(units);
 }
 
-void UnitSelection::SelectSameTypes(
+void UnitSelection::SelectInView(
     const svanes::ClientFrameContext &context,
     const std::map<svanes::Entity, UnitState> &units,
-    std::map<svanes::Entity, UnitImage> &images, std::uint32_t team) {
-    if (selected_units.empty() || context.output_width <= 0 ||
-        context.output_height <= 0) {
+    std::map<svanes::Entity, UnitImage> &images, std::uint32_t team,
+    bool match_selected_types) {
+    if ((match_selected_types && selected_units.empty()) ||
+        context.output_width <= 0 || context.output_height <= 0) {
         return;
     }
 
-    std::bitset<std::to_underlying(UnitType::Count)> selected_types;
-    for (const auto id : selected_units) {
-        selected_types.set(std::to_underlying(units.at(id).type));
+    std::bitset<std::to_underlying(UnitType::Count)> allowed_types;
+    if (match_selected_types) {
+        for (const auto id : selected_units) {
+            allowed_types.set(std::to_underlying(units.at(id).type));
+        }
+    } else {
+        allowed_types.set();
     }
 
     const auto bounds = context.camera.ScreenToWorld(context.camera.Viewport());
     std::vector<svanes::Entity> matching_units;
     for (const auto &[id, unit] : units) {
         if (unit.team == team &&
-            selected_types.test(std::to_underlying(unit.type)) &&
+            allowed_types.test(std::to_underlying(unit.type)) &&
             std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
             std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {
             matching_units.push_back(id);
