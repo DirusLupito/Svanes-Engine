@@ -48,7 +48,7 @@ constexpr std::size_t kMoneyRecordBytes = 2 * sizeof(std::uint32_t);
 
 // Bytes occupied by one city's ownership record in a snapshot.
 constexpr std::size_t kCityRecordBytes =
-    2 * sizeof(float) + sizeof(std::uint8_t) + sizeof(std::uint32_t);
+    2 * sizeof(float) + 2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -326,9 +326,9 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
 }
 
 Scenario::Scenario(const Terrain &terrain, svanes::Registry &world,
-                   std::uint32_t city_count)
+                   std::vector<City> cities)
     : Scenario(terrain) {
-    cities = CreateStartingCities(terrain, city_count);
+    this->cities = std::move(cities);
     simulation =
         std::make_unique<Simulation>(world, SupplySystem{terrain, control});
 }
@@ -657,6 +657,11 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteFloat32(city.position.y);
         writer.WriteBool(city.owner.has_value());
         writer.WriteUint32(city.owner.value_or(0));
+        std::uint8_t buildings = 0;
+        for (const auto &building : city.buildings) {
+            buildings |= 1U << std::to_underlying(building.type);
+        }
+        writer.WriteUint8(buildings);
     }
 
     for (const auto &[team, amount] : money) {
@@ -666,7 +671,7 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
     return writer.Finish();
 }
 
-void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
+void Scenario::ApplySnapshot(std::span<const std::byte> message) {
     if (simulation) {
         throw std::logic_error(
             "A server scenario cannot receive a client view.");
@@ -742,6 +747,11 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
                                         reader.ReadFloat32()};
         const bool has_owner = reader.ReadBool();
         const auto team = reader.ReadUint32();
+        const auto building_mask = reader.ReadUint8();
+        if (building_mask > 3) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains unknown buildings.");
+        }
         if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
             throw std::invalid_argument(
                 "Scenario snapshot contains a nonfinite city position.");
@@ -750,10 +760,15 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
             throw std::invalid_argument(
                 "Scenario snapshot contains invalid city ownership.");
         }
+        auto buildings = StartingBuildings();
+        std::erase_if(buildings, [building_mask](const Building &building) {
+            return (building_mask &
+                    (1U << std::to_underlying(building.type))) == 0;
+        });
         received_cities.push_back(
             {.position = position,
              .owner = has_owner ? std::optional{team} : std::nullopt,
-             .buildings = StartingBuildings()});
+             .buildings = std::move(buildings)});
     }
 
     std::map<std::uint32_t, std::uint32_t> received_money;

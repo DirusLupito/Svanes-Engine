@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace marching_orders {
@@ -37,7 +38,7 @@ svanes::Color TeamColor(std::uint32_t team);
  * - Spawn requests a new unit at a position on the map.
  * - Pursue directs an existing unit to follow and attack an enemy unit.
  */
-enum class OrderType : std::uint8_t { Move, Spawn, Pursue };
+enum class OrderType : std::uint8_t { Move, Spawn, Pursue, Start };
 
 /**
  * Directs a unit to a position on the map.
@@ -206,15 +207,9 @@ public:
      * @param terrain The map used throughout the match.
      * @param world The registry in which units live. It must outlive the
      * scenario.
-     * @param city_count The number of starting cities, one per expected
-     * player.
-     *
-     * @throws std::invalid_argument if city_count is zero.
-     * @throws std::runtime_error if no land is far enough from water for a
-     * city.
      */
     Scenario(const Terrain &terrain, svanes::Registry &world,
-             std::uint32_t city_count);
+             std::vector<City> cities);
 
     /**
      * Removes the scenario's simulated units from the physics world.
@@ -401,7 +396,7 @@ public:
      * match state for this map.
      * @throws std::logic_error if called on a server scenario.
      */
-    void ApplySnapshot(const svanes::NetworkMessage &message);
+    void ApplySnapshot(std::span<const std::byte> message);
 
 private:
     struct Simulation;

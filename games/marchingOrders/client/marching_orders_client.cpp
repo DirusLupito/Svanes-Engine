@@ -104,6 +104,9 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     selection.Initialize(context.world);
     control_groups.Initialize(context.input);
     line_move.Initialize(context.world);
+    lobby_menu.Initialize(
+        context.world,
+        context.world.GetComponent<svanes::TextLabel>(money_label).font);
 
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
 }
@@ -361,28 +364,49 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         city.UpdateZoom(context.world, context.camera);
     }
     const auto messages = context.network.PollMessages();
+    bool received_snapshot = false;
     if (!messages.empty()) {
-        scenario.ApplySnapshot(messages.back());
-        if (city_images.empty()) {
-            const auto &cities = scenario.GetCities();
-            city_images.reserve(cities.size());
-            building_images.reserve(cities.size());
-            for (const auto &city : cities) {
-                city_images.emplace_back(context.world, *textures,
-                                         scenario.GetTerrain(), city.position);
-                auto &images = building_images.emplace_back();
-                images.reserve(city.buildings.size());
-                for (const auto &building : city.buildings) {
-                    images.emplace_back(context.world, building, city.position);
+        svanes::MessageReader reader(messages.back());
+        if (reader.ReadBool()) {
+            scenario.ApplySnapshot(reader.ReadBytes(reader.Remaining()));
+            if (!match_started) {
+                lobby_menu.Close(context.world);
+                match_started = true;
+            }
+            if (city_images.empty()) {
+                const auto &cities = scenario.GetCities();
+                city_images.reserve(cities.size());
+                building_images.reserve(cities.size());
+                for (const auto &city : cities) {
+                    city_images.emplace_back(context.world, *textures,
+                                             scenario.GetTerrain(),
+                                             city.position);
+                    auto &images = building_images.emplace_back();
+                    images.reserve(city.buildings.size());
+                    for (const auto &building : city.buildings) {
+                        images.emplace_back(context.world, building,
+                                            city.position);
+                    }
                 }
             }
+            UpdateScenarioView(context.world);
+            received_snapshot = true;
+        } else if (!match_started) {
+            lobby_players = reader.ReadUint32();
+            if (reader.Remaining() != 0) {
+                throw std::invalid_argument(
+                    "Lobby snapshot has unexpected data.");
+            }
         }
-        UpdateScenarioView(context.world);
     }
-    UpdateTerritoryView(context, !messages.empty());
     if (context.input.WasPressed(svanes::Key::Escape)) {
         quit = true;
     }
+    if (!match_started) {
+        lobby_menu.Update(context, lobby_players, spectator);
+        return;
+    }
+    UpdateTerritoryView(context, received_snapshot);
 
     // Camera and view updates are shared by players and spectators.
     if (spectator) {
