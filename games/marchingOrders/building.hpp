@@ -30,6 +30,9 @@ enum class BuildingType : std::uint8_t { Barracks, Factory, NuclearSilo };
  * - production_queue lists units in order, with the active job first.
  * - production_remaining is the time left on the active job in simulation
  *   microseconds. It is zero while the facility is idle.
+ * - missile_stockpile is the number of completed missiles not yet launched.
+ * - missile_target is the next requested impact point, retained until a
+ *   missile is available.
  * - WorldPosition() locates the building relative to the city's center.
  */
 struct Building {
@@ -40,15 +43,6 @@ struct Building {
      * @return The building's position in world coordinates.
      */
     svanes::Vector2D WorldPosition(svanes::Vector2D city_position) const;
-
-    /**
-     * Locates the point where a completed unit appears.
-     *
-     * @param city_position The city's center in world coordinates.
-     *
-     * @return The deployment point in world coordinates.
-     */
-    svanes::Vector2D DeploymentPosition(svanes::Vector2D city_position) const;
 
     /**
      * Lists the units this type of building can produce.
@@ -68,6 +62,8 @@ struct Building {
     svanes::Vector2D offset;
     std::deque<UnitType> production_queue;
     svanes::TicCount production_remaining = 0;
+    std::uint32_t missile_stockpile = 0;
+    std::optional<svanes::Vector2D> missile_target;
 };
 
 /**

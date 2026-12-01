@@ -16,7 +16,8 @@ namespace {
  * @return True if the unit is alive and belongs to the ordering team.
  */
 bool CanAssignUnit(const UnitState &unit, std::uint32_t team) {
-    return unit.team == team && unit.current_health > 0.0F;
+    return unit.team == team && unit.current_health > 0.0F &&
+           unit.type != UnitType::NuclearMissile;
 }
 
 /**

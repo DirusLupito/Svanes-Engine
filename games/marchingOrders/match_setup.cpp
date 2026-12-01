@@ -72,9 +72,7 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
     for (std::size_t index = 0; index < cities.size(); ++index) {
         const auto center = cities[index].position;
         const auto site = silo.WorldPosition(center);
-        const auto deployment = silo.DeploymentPosition(center);
-        if (terrain.CanTraverse(site, site, false) &&
-            terrain.CanTraverse(deployment, deployment, false)) {
+        if (terrain.CanTraverse(site, site, false)) {
             silo_sites.push_back(index);
         }
     }

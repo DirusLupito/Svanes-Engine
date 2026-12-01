@@ -8,6 +8,7 @@
 #include "control_groups.hpp"
 #include "line_move.hpp"
 #include "lobby_menu.hpp"
+#include "nuclear_flash.hpp"
 #include "unit_image.hpp"
 #include "unit_selection.hpp"
 
@@ -146,8 +147,13 @@ private:
     // Right-button line move tracking and its preview.
     LineMove line_move;
 
+    // Building selection, production, and silo targeting UI.
     BuildingMenu building_menu;
 
+    // Client-side visuals for nuclear impacts.
+    NuclearFlashes nuclear_flashes;
+
+    // Lobby setup and seat selection UI.
     LobbyMenu lobby_menu;
 
     // Display names keyed by team ID. The match roster includes bots.

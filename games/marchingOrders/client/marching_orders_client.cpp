@@ -1,5 +1,6 @@
 #include "marching_orders_client.hpp"
 #include "../match_setup.hpp"
+#include "../units/nuclear_missile.hpp"
 #include "FogOfWar.hpp"
 #include "move_formation.hpp"
 #include "terrain_image.hpp"
@@ -241,9 +242,12 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
                 .try_emplace(id, world, state.type, TeamColor(state.team))
                 .first;
         image->second.SetPose(world, state.transform);
-        image->second.SetBars(
-            world, state.current_health / RulesFor(state.type).max_health,
-            state.morale / 100.0F);
+        // Nukes have no health or morale display.
+        if (state.type != UnitType::NuclearMissile) {
+            image->second.SetBars(
+                world, state.current_health / RulesFor(state.type).max_health,
+                state.morale / 100.0F);
+        }
     }
 
     UpdateCityView(world);
@@ -377,9 +381,24 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         city.UpdateZoom(context.world, context.camera);
     }
     const auto messages = context.network.PollMessages();
+    const svanes::NetworkMessage *latest_snapshot = nullptr;
+    for (const auto &message : messages) {
+        svanes::MessageReader reader(message);
+        if (reader.ReadUint8() == kNuclearImpactMessage) {
+            const svanes::Vector2D position{reader.ReadFloat32(),
+                                            reader.ReadFloat32()};
+            if (reader.Remaining() == 0 &&
+                scenario.GetTerrain().CellAt(position)) {
+                nuclear_flashes.Add(context.world, position);
+            }
+        } else {
+            latest_snapshot = &message;
+        }
+    }
+    nuclear_flashes.Update(context);
     bool received_snapshot = false;
-    if (!messages.empty()) {
-        svanes::MessageReader reader(messages.back());
+    if (latest_snapshot) {
+        svanes::MessageReader reader(*latest_snapshot);
         const bool started = reader.ReadBool();
         const auto name_count = reader.ReadUint32();
         std::map<std::uint32_t, std::string> names;
@@ -541,7 +560,11 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         const SpawnOrder order{.position = {position.x, position.y},
                                .type = next_spawn_type};
         context.network.Send(order.Encode());
-        const auto next = std::to_underlying(next_spawn_type) + 1;
+        auto next = std::to_underlying(next_spawn_type) + 1;
+        // Missiles can only be produced and launched by a silo.
+        if (next == std::to_underlying(UnitType::NuclearMissile)) {
+            ++next;
+        }
         next_spawn_type =
             static_cast<UnitType>(next % std::to_underlying(UnitType::Count));
     }
@@ -550,7 +573,10 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             line_move.Update(context, selected, {position.x, position.y})) {
         std::optional<svanes::Entity> target;
         for (const auto &[id, image] : unit_images) {
-            if (units.at(id).team != client_id &&
+            const auto &unit = units.at(id);
+            // Missile targets are selected through silos, not unit pursuit.
+            if (unit.team != client_id &&
+                unit.type != UnitType::NuclearMissile &&
                 image.Contains(context.world, *click)) {
                 target = id;
                 break;

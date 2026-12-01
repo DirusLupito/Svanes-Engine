@@ -47,7 +47,9 @@ void UnitSelection::Prune(svanes::Registry &world,
                           std::uint32_t team) {
     std::erase_if(selected_units, [&](svanes::Entity id) {
         const auto unit = units.find(id);
-        if (unit != units.end() && unit->second.team == team) {
+        // Nukes cannot be selected or issued unit movement orders.
+        if (unit != units.end() && unit->second.team == team &&
+            unit->second.type != UnitType::NuclearMissile) {
             return false;
         }
         if (const auto image = images.find(id); image != images.end()) {
@@ -128,7 +130,7 @@ void UnitSelection::Update(const svanes::ClientFrameContext &context,
     std::vector<svanes::Entity> selection;
     if (drag.dragging) {
         for (const auto &[id, unit] : units) {
-            if (unit.team == team &&
+            if (unit.team == team && unit.type != UnitType::NuclearMissile &&
                 std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
                 std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {
                 selection.push_back(id);
@@ -136,7 +138,8 @@ void UnitSelection::Update(const svanes::ClientFrameContext &context,
         }
     } else {
         for (const auto &[id, image] : images) {
-            if (units.at(id).team != team ||
+            const auto &unit = units.at(id);
+            if (unit.team != team || unit.type == UnitType::NuclearMissile ||
                 !image.Contains(context.world, position)) {
                 continue;
             }
@@ -191,7 +194,7 @@ void UnitSelection::SelectInView(
     const auto bounds = context.camera.ScreenToWorld(context.camera.Viewport());
     std::vector<svanes::Entity> matching_units;
     for (const auto &[id, unit] : units) {
-        if (unit.team == team &&
+        if (unit.team == team && unit.type != UnitType::NuclearMissile &&
             allowed_types.test(std::to_underlying(unit.type)) &&
             std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
             std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {

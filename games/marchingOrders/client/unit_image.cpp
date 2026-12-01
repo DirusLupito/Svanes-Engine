@@ -151,13 +151,17 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
                 const auto entity = world.CreateEntity();
                 parts.push_back(entity);
                 world.AddComponent<svanes::Transform>(entity);
+                auto color =
+                    layer == 0 ? svanes::Color{32, 32, 32} : colors[index];
+                if (type == UnitType::NuclearMissile) {
+                    // A missile has no health or morale bar.
+                    color.alpha = 0;
+                }
                 world.AddComponent<svanes::SolidShape>(
-                    entity,
-                    svanes::SolidShape{
-                        .color = layer == 0 ? svanes::Color{32, 32, 32}
-                                            : colors[index],
-                        .geometry = svanes::Rectangle2D{.width = bounds.width,
-                                                        .height = kBarHeight}});
+                    entity, svanes::SolidShape{.color = color,
+                                               .geometry = svanes::Rectangle2D{
+                                                   .width = bounds.width,
+                                                   .height = kBarHeight}});
                 world.AddComponent<svanes::ZOrder>(
                     entity, svanes::ZOrder{kBarZOrder +
                                            static_cast<std::int32_t>(layer)});

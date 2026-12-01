@@ -203,7 +203,9 @@ void ControlGroups::Update(const svanes::ClientFrameContext &context,
         }
         std::erase_if(group, [&](svanes::Entity id) {
             const auto unit = units.find(id);
-            return unit == units.end() || unit->second.team != team;
+            // Nuclear missiles cannot be ordered.
+            return unit == units.end() || unit->second.team != team ||
+                   unit->second.type == UnitType::NuclearMissile;
         });
         if (group.empty()) {
             return;

@@ -2,6 +2,7 @@
 #include "../ai/basic_ai.hpp"
 #include "../ai/idle_ai.hpp"
 #include "../match_setup.hpp"
+#include "../units/nuclear_missile.hpp"
 
 #include <svanes/collision_pass.hpp>
 #include <svanes/events/collision_event.hpp>
@@ -270,6 +271,11 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                            input.client);
                 break;
             }
+            case OrderType::TargetSilo: {
+                scenario->TargetSilo(TargetSiloOrder::Decode(input.message),
+                                     input.client);
+                break;
+            }
             default:
                 throw std::invalid_argument("Unknown order type.");
             }
@@ -309,7 +315,9 @@ void MarchingOrdersServer::PhysicsUpdate(
             // Check for surviving players to determine if the match should end.
             std::set<svanes::ClientId> surviving;
             for (const auto &[id, unit] : scenario->GetUnits()) {
-                if (unit.current_health > 0.0F) {
+                // In-flight nukes do not keep a team alive by themselves.
+                if (unit.current_health > 0.0F &&
+                    unit.type != UnitType::NuclearMissile) {
                     surviving.insert(unit.team);
                 }
             }
@@ -331,7 +339,9 @@ void MarchingOrdersServer::PhysicsUpdate(
             for (const auto &[team, ai] : bots) {
                 record_elimination(team);
             }
-            if (surviving.size() == 1) {
+            // Let already-launched nukes resolve before ending the match.
+            if (surviving.size() == 1 &&
+                !scenario->HasActiveNuclearMissilesOrBlasts()) {
                 elimination_order.push_back(*surviving.begin());
                 match_over = true;
                 for (const auto &[id, unit] : scenario->GetUnits()) {
@@ -340,6 +350,13 @@ void MarchingOrdersServer::PhysicsUpdate(
             } else {
                 UpdateAI(svanes::DefaultPhysicsStepTics);
             }
+        }
+        for (const auto impact : scenario->TakeNuclearImpacts()) {
+            svanes::MessageWriter message;
+            message.WriteUint8(kNuclearImpactMessage);
+            message.WriteFloat32(impact.x);
+            message.WriteFloat32(impact.y);
+            context.network.Broadcast(message.Finish());
         }
         writer.WriteUint32(
             match_over ? static_cast<std::uint32_t>(elimination_order.size())

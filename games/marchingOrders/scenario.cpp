@@ -1,6 +1,7 @@
 #include "scenario.hpp"
 
 #include "supply_system.hpp"
+#include "units/nuclear_missile.hpp"
 #include "utils/influence_map.hpp"
 
 #include <svanes/network/message_serialization.hpp>
@@ -207,6 +208,19 @@ struct TeamControl {
     InfluenceMap territory;
 };
 
+
+/**
+ * Tracks a nuclear explosion while its lethal radius expands.
+ *
+ * FIELDS:
+ * - position is the impact point in world coordinates.
+ * - elapsed is the expansion time elapsed in simulation tics.
+ */
+struct NuclearBlast {
+    svanes::Vector2D position;
+    svanes::TicCount elapsed = 0;
+};
+
 /**
  * Holds the state used to advance a match on the server.
  *
@@ -218,6 +232,9 @@ struct TeamControl {
  *   It starts at zero so the first simulation step includes a stamp pass.
  * - territory_elapsed_tics counts the simulation tics since territory was last
  *   updated.
+ * - missile_targets maps each nuke to its world-space destination.
+ * - nuclear_blasts holds active impacts and their elapsed expansion time.
+ * - nuclear_impacts queues world-space impact positions for client broadcasts.
  */
 struct Scenario::Simulation {
     svanes::Registry &world;
@@ -225,6 +242,9 @@ struct Scenario::Simulation {
     std::map<std::uint32_t, TeamControl> teams;
     svanes::TicCount tics_until_stamp = 0;
     svanes::TicCount territory_elapsed_tics = 0;
+    std::map<svanes::Entity, svanes::Vector2D> missile_targets;
+    std::vector<NuclearBlast> nuclear_blasts;
+    std::vector<svanes::Vector2D> nuclear_impacts;
 };
 
 svanes::NetworkMessage PursueOrder::Encode() const {
@@ -337,6 +357,30 @@ ProductionOrder ProductionOrder::Decode(const svanes::NetworkMessage &message) {
     return order;
 }
 
+svanes::NetworkMessage TargetSiloOrder::Encode() const {
+    svanes::MessageWriter writer;
+    writer.WriteUint8(static_cast<std::uint8_t>(OrderType::TargetSilo));
+    writer.WriteUint32(city);
+    writer.WriteFloat32(target.x);
+    writer.WriteFloat32(target.y);
+    return writer.Finish();
+}
+
+TargetSiloOrder TargetSiloOrder::Decode(const svanes::NetworkMessage &message) {
+    svanes::MessageReader reader(message);
+    if (reader.ReadUint8() !=
+        static_cast<std::uint8_t>(OrderType::TargetSilo)) {
+        throw std::invalid_argument("Expected a silo targeting request.");
+    }
+    const TargetSiloOrder order{
+        .city = reader.ReadUint32(),
+        .target = {reader.ReadFloat32(), reader.ReadFloat32()}};
+    if (reader.Remaining() != 0) {
+        throw std::invalid_argument("Invalid silo targeting request.");
+    }
+    return order;
+}
+
 Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
     // A partial cell along the far edge still belongs to the control grid.
     const auto cells_along = [](std::int32_t length) {
@@ -444,6 +488,9 @@ bool Scenario::AssignStartingCity(std::uint32_t team) {
 
 svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
                                    std::uint32_t team) {
+    if (type == UnitType::NuclearMissile) {
+        throw std::invalid_argument("Missiles must launch from a silo.");
+    }
     auto &server = GetSimulation();
     auto &world = server.world;
     Unit unit(world, *this, position, type, team);
@@ -484,7 +531,7 @@ void Scenario::QueueProduction(const ProductionOrder &order,
         throw std::invalid_argument("The facility cannot produce that unit.");
     }
     const auto &rules = RulesFor(order.type);
-    const auto position = building->DeploymentPosition(city.position);
+    const auto position = building->WorldPosition(city.position);
     if (!terrain.CanTraverse(position, position, rules.can_cross_water)) {
         throw std::invalid_argument("The facility cannot deploy this unit.");
     }
@@ -501,16 +548,119 @@ void Scenario::QueueProduction(const ProductionOrder &order,
     }
 }
 
+void Scenario::TargetSilo(const TargetSiloOrder &order, std::uint32_t team) {
+    GetSimulation();
+    if (order.city >= cities.size() || cities[order.city].owner != team ||
+        !terrain.CellAt(order.target)) {
+        throw std::invalid_argument("Invalid silo target order.");
+    }
+    auto &city = cities[order.city];
+    const auto silo = std::ranges::find(
+        city.buildings, BuildingType::NuclearSilo, &Building::type);
+    if (silo == city.buildings.end()) {
+        throw std::invalid_argument("The city has no nuclear silo.");
+    }
+    silo->missile_target = order.target;
+    LaunchNuclearMissile(*silo, city);
+}
+
+void Scenario::LaunchNuclearMissile(Building &silo, const City &city) {
+    if (silo.missile_stockpile == 0 || !silo.missile_target) {
+        return;
+    }
+    auto &server = GetSimulation();
+    const auto position = silo.WorldPosition(city.position);
+    const auto target = *silo.missile_target;
+    const auto direction = target - position;
+    const auto id = server.world.CreateEntity();
+    try {
+        // If either insertion throws, remove the entity and partial state.
+        units.emplace(
+            id, UnitState{.transform = {.x = position.x,
+                                        .y = position.y,
+                                        .rotation = std::atan2(direction.y,
+                                                               direction.x)},
+                          .team = *city.owner,
+                          .type = UnitType::NuclearMissile,
+                          .current_health = NuclearMissileRules.max_health,
+                          .morale = 100.0F});
+        server.missile_targets.emplace(id, target);
+    } catch (...) {
+        units.erase(id);
+        server.world.DestroyEntity(id);
+        throw;
+    }
+    --silo.missile_stockpile;
+    silo.missile_target.reset();
+}
+
+void Scenario::AdvanceNuclearMissiles(svanes::TicCount elapsed_tics) {
+    auto &server = GetSimulation();
+    const float travel =
+        kNuclearMissileSpeed *
+        (static_cast<float>(elapsed_tics) / svanes::TicsPerSecond);
+    // Advance the iterator before RemoveUnit erases the current flight entry.
+    for (auto flight = server.missile_targets.begin();
+         flight != server.missile_targets.end();) {
+        const auto [id, target] = *flight++;
+        auto &pose = units.at(id).transform;
+        const auto offset = target - svanes::Vector2D{pose.x, pose.y};
+        const float distance = std::hypot(offset.x, offset.y);
+        if (distance <= travel) {
+            // Record the impact for gameplay and broadcast its visual event.
+            server.nuclear_blasts.push_back({.position = target});
+            server.nuclear_impacts.push_back(target);
+            RemoveUnit(id);
+        } else {
+            const auto step = offset * (travel / distance);
+            pose.x += step.x;
+            pose.y += step.y;
+        }
+    }
+}
+
+void Scenario::AdvanceNuclearBlasts(svanes::TicCount elapsed_tics) {
+    auto &blasts = GetSimulation().nuclear_blasts;
+    std::erase_if(blasts, [&](NuclearBlast &blast) {
+        // Clamp at full expansion so later steps cannot extend the lifetime.
+        blast.elapsed +=
+            std::min(elapsed_tics, kNuclearBlastExpansion - blast.elapsed);
+        const float radius = kNuclearBlastRadius *
+                             static_cast<float>(blast.elapsed) /
+                             kNuclearBlastExpansion;
+        for (auto unit = units.begin(); unit != units.end();) {
+            const auto &[id, state] = *unit++;
+            const float dx = state.transform.x - blast.position.x;
+            const float dy = state.transform.y - blast.position.y;
+            // Compare squared distances to avoid a square root per unit.
+            if (dx * dx + dy * dy <= radius * radius) {
+                RemoveUnit(id);
+            }
+        }
+        return blast.elapsed == kNuclearBlastExpansion;
+    });
+}
+
+std::vector<svanes::Vector2D> Scenario::TakeNuclearImpacts() {
+    return std::exchange(GetSimulation().nuclear_impacts, {});
+}
+
+bool Scenario::HasActiveNuclearMissilesOrBlasts() const {
+    const auto &server = GetSimulation();
+    return !server.missile_targets.empty() || !server.nuclear_blasts.empty();
+}
+
 void Scenario::RemoveUnit(svanes::Entity id) {
-    auto &world = GetSimulation().world;
+    auto &server = GetSimulation();
+    server.missile_targets.erase(id);
     if (units.erase(id) != 0) {
-        world.DestroyEntity(id);
+        server.world.DestroyEntity(id);
     }
 }
 
 bool Scenario::MoveUnit(const MoveOrder &order) {
     auto &world = GetSimulation().world;
-    if (!units.contains(order.unit)) {
+    if (!world.HasComponent<Unit>(order.unit)) {
         return false;
     }
 
@@ -521,7 +671,7 @@ bool Scenario::MoveUnit(const MoveOrder &order) {
 
 bool Scenario::PursueUnit(const PursueOrder &order) {
     auto &world = GetSimulation().world;
-    if (!units.contains(order.unit)) {
+    if (!world.HasComponent<Unit>(order.unit)) {
         return false;
     }
     world.GetComponent<Unit>(order.unit).SetPursuit(world, order.target);
@@ -533,6 +683,9 @@ std::vector<svanes::Entity> Scenario::UpdateUnitMovement() {
     std::vector<svanes::Entity> colliders;
     colliders.reserve(units.size());
     for (const auto &[id, state] : units) {
+        if (state.type == UnitType::NuclearMissile) {
+            continue;
+        }
         auto &unit = world.GetComponent<Unit>(id);
         if (unit.GetCurrentHealth() <= 0.0F) {
             continue;
@@ -579,6 +732,9 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
 
     // Stamp from the positions accepted after movement and separation.
     for (auto &[id, state] : units) {
+        if (state.type == UnitType::NuclearMissile) {
+            continue;
+        }
         auto &unit = server.world.GetComponent<Unit>(id);
         if (unit.GetCurrentHealth() <= 0.0F) {
             continue;
@@ -597,13 +753,19 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     }
     // Combat uses the accepted positions of all units for this step.
     for (auto &[id, state] : units) {
-        server.world.GetComponent<Unit>(id).UpdateCombat(server.world);
+        if (state.type != UnitType::NuclearMissile) {
+            server.world.GetComponent<Unit>(id).UpdateCombat(server.world);
+        }
     }
 
     // Refresh the roster after combat so the snapshot includes damage and
     // omits units killed during this step.
     for (auto it = units.begin(); it != units.end();) {
         const auto id = it->first;
+        if (it->second.type == UnitType::NuclearMissile) {
+            ++it;
+            continue;
+        }
         auto &unit = server.world.GetComponent<Unit>(id);
         if (unit.GetCurrentHealth() <= 0.0F) {
             ++it;
@@ -624,6 +786,9 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         CaptureCities();
         UpdateSupply();
     }
+
+    AdvanceNuclearBlasts(delta_tics);
+    AdvanceNuclearMissiles(delta_tics);
     AdvanceProduction(delta_tics);
 }
 
@@ -637,8 +802,14 @@ void Scenario::AdvanceProduction(svanes::TicCount elapsed_tics) {
             auto &queue = building.production_queue;
             auto &remaining = building.production_remaining;
             while (!queue.empty() && time >= remaining) {
-                SpawnUnit(building.DeploymentPosition(city.position),
-                          queue.front(), *city.owner);
+                if (building.type == BuildingType::NuclearSilo) {
+                    // Store completed missiles until a target is available.
+                    ++building.missile_stockpile;
+                    LaunchNuclearMissile(building, city);
+                } else {
+                    SpawnUnit(building.WorldPosition(city.position),
+                              queue.front(), *city.owner);
+                }
                 time -= remaining;
                 queue.pop_front();
                 remaining =
@@ -655,6 +826,9 @@ void Scenario::UpdateSupply() {
     auto &server = GetSimulation();
     server.supply.Rebuild(territory_owners, cities);
     for (auto &[id, state] : units) {
+        if (state.type == UnitType::NuclearMissile) {
+            continue;
+        }
         auto &unit = server.world.GetComponent<Unit>(id);
         const auto &pose = server.world.GetComponent<svanes::Transform>(id);
         unit.SetSupplied(IsSupplied(state.team, {pose.x, pose.y}));
@@ -755,6 +929,9 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
                 std::ranges::find(city.buildings, type, &Building::type);
             if (building == city.buildings.end()) {
                 continue;
+            }
+            if (type == BuildingType::NuclearSilo) {
+                writer.WriteUint32(building->missile_stockpile);
             }
             const auto &queue = building->production_queue;
             if (!std::in_range<std::uint32_t>(queue.size())) {
@@ -873,6 +1050,9 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
                 continue;
             }
             auto &building = buildings.emplace_back(MakeCityBuilding(type));
+            if (type == BuildingType::NuclearSilo) {
+                building.missile_stockpile = reader.ReadUint32();
+            }
             const auto queued = reader.ReadUint32();
             if (queued == 0) {
                 continue;

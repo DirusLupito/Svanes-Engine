@@ -124,6 +124,7 @@ void City::Capture(std::optional<std::uint32_t> team) {
         for (auto &building : buildings) {
             building.production_queue.clear();
             building.production_remaining = 0;
+            building.missile_target.reset();
         }
     }
 }

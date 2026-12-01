@@ -57,6 +57,8 @@ add_executable(svanes_game_marching_orders
     client/marching_orders_client.hpp
     client/move_formation.cpp
     client/move_formation.hpp
+    client/nuclear_flash.cpp
+    client/nuclear_flash.hpp
     client/terrain_image.cpp
     client/terrain_image.hpp
     client/unit_image.cpp

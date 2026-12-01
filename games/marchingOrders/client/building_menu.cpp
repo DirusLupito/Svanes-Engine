@@ -195,20 +195,35 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
         Close(context.world);
         return true;
     }
+    const auto &building = cities[*city_index].buildings[building_index];
     const float height = 76.0F + kRowHeight * options.size();
     const auto viewport = context.camera.Viewport();
     const svanes::Vector2D center{
         viewport.x - viewport.width * 0.5F + 16.0F + kMenuWidth * 0.5F,
         viewport.y + viewport.height * 0.5F - 16.0F - height * 0.5F};
     const auto local = mouse - center;
-    if (context.input.WasMouseButtonPressed(svanes::MouseButton::Right) ||
+    const bool right_clicked =
+        context.input.WasMouseButtonPressed(svanes::MouseButton::Right);
+    const bool inside_menu =
+        Contains({.width = kMenuWidth, .height = height}, local);
+    // A map click assigns a silo target without closing the menu, allowing
+    // another launch order from the same building.
+    if (right_clicked && building.type == BuildingType::NuclearSilo &&
+        !inside_menu && context.network.IsConnected()) {
+        const auto point =
+            context.camera.ScreenToWorld({.x = mouse.x, .y = mouse.y});
+        context.network.Send(TargetSiloOrder{
+            .city = static_cast<std::uint32_t>(*city_index),
+            .target = {point.x,
+                       point.y}}.Encode());
+    }
+    if ((right_clicked && building.type != BuildingType::NuclearSilo) ||
         (!opened && clicked &&
-         (!Contains({.width = kMenuWidth, .height = height}, local) ||
-          Contains({.x = kMenuWidth * 0.5F - 24.0F,
-                    .y = -height * 0.5F + 26.0F,
-                    .width = 32.0F,
-                    .height = 32.0F},
-                   local)))) {
+         (!inside_menu || Contains({.x = kMenuWidth * 0.5F - 24.0F,
+                                    .y = -height * 0.5F + 26.0F,
+                                    .width = 32.0F,
+                                    .height = 32.0F},
+                                   local)))) {
         Close(context.world);
         return true;
     }
@@ -228,10 +243,13 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
             svanes::Vector2D{viewport.x - viewport.width * 0.5F,
                              viewport.y - viewport.height * 0.5F};
     }
-    const auto &building = cities[*city_index].buildings[building_index];
     auto &title_text =
         context.world.GetComponent<svanes::TextLabel>(title).text;
     title_text = kBuildingNames.at(std::to_underlying(building.type));
+    if (building.type == BuildingType::NuclearSilo) {
+        title_text +=
+            " [" + std::to_string(building.missile_stockpile) + " ready]";
+    }
     if (!building.production_queue.empty()) {
         title_text += " (" + std::to_string(building.production_queue.size()) +
                       " queued)";

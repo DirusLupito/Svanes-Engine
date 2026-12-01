@@ -42,6 +42,7 @@ svanes::Color TeamColor(std::uint32_t team);
  * - RenamePlayer changes the requesting client's lobby name.
  * - SetBot selects an AI for a lobby seat by name. An empty name clears it.
  * - Produce adds a unit to a building's production queue.
+ * - TargetSilo sets a missile silo's impact point and launches if stocked.
  */
 enum class OrderType : std::uint8_t {
     Move,
@@ -51,7 +52,8 @@ enum class OrderType : std::uint8_t {
     SetCityCount,
     RenamePlayer,
     SetBot,
-    Produce
+    Produce,
+    TargetSilo
 };
 
 /**
@@ -179,6 +181,39 @@ struct PursueOrder {
      * another order type.
      */
     static PursueOrder Decode(const svanes::NetworkMessage &message);
+};
+
+/**
+ * Selects an impact point for a nuclear silo.
+ *
+ * FIELDS:
+ * - city is the city's index in scenario order.
+ * - target is the requested impact point in world coordinates.
+ * - Encode() builds the request sent to the server.
+ * - Decode() reads a silo-target request received from a client.
+ */
+struct TargetSiloOrder {
+    std::uint32_t city;
+    svanes::Vector2D target;
+
+    /**
+     * Encodes the target selection for delivery to the server.
+     *
+     * @return The silo-target request.
+     */
+    svanes::NetworkMessage Encode() const;
+
+    /**
+     * Reads and validates a silo-target request.
+     *
+     * @param message The complete request received from a client.
+     *
+     * @return The city and impact point requested.
+     *
+     * @throws std::invalid_argument if the request is malformed, has the
+     * wrong type, or contains trailing bytes.
+     */
+    static TargetSiloOrder Decode(const svanes::NetworkMessage &message);
 };
 
 /**
@@ -390,6 +425,39 @@ public:
     void QueueProduction(const ProductionOrder &order, std::uint32_t team);
 
     /**
+     * Records a silo target and launches a stocked missile immediately.
+     *
+     * If the silo has no missile ready, it retains the target and launches
+     * when production completes.
+     *
+     * @param order The city and requested impact point.
+     * @param team The team issuing the order.
+     *
+     * @throws std::invalid_argument if the city is not owned by the team, has
+     * no silo, or the target is outside the terrain.
+     * @throws std::logic_error if called on a client scenario.
+     */
+    void TargetSilo(const TargetSiloOrder &order, std::uint32_t team);
+
+    /**
+     * Retrieves impact points produced since the previous call.
+     *
+     * The returned events are removed from the server queue.
+     *
+     * @return Impact positions in world coordinates.
+     * @throws std::logic_error if called on a client scenario.
+     */
+    std::vector<svanes::Vector2D> TakeNuclearImpacts();
+
+    /**
+     * Reports whether a missile is in flight or a blast is still expanding.
+     *
+     * @return True while either kind of nuclear effect remains active.
+     * @throws std::logic_error if called on a client scenario.
+     */
+    bool HasActiveNuclearMissilesOrBlasts() const;
+
+    /**
      * Removes a unit from the server simulation and subsequent snapshots.
      *
      * @param id Server entity ID of the unit to remove.
@@ -513,6 +581,28 @@ private:
      * @param elapsed_tics The time to advance, in simulation microseconds.
      */
     void AdvanceProduction(svanes::TicCount elapsed_tics);
+
+    /**
+     * Creates a missile flight from a stocked silo if a target is pending.
+     *
+     * @param silo The silo that owns the stockpile and target.
+     * @param city The city containing the silo.
+     */
+    void LaunchNuclearMissile(Building &silo, const City &city);
+
+    /**
+     * Moves in-flight missiles and starts a blast when one reaches its target.
+     *
+     * @param elapsed_tics The simulation time to advance.
+     */
+    void AdvanceNuclearMissiles(svanes::TicCount elapsed_tics);
+
+    /**
+     * Expands active blasts and removes units reached by their radius.
+     *
+     * @param elapsed_tics The simulation time to advance.
+     */
+    void AdvanceNuclearBlasts(svanes::TicCount elapsed_tics);
 
     // Terrain for the lifetime of the match.
     const Terrain &terrain;

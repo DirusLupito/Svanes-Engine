@@ -21,17 +21,6 @@ svanes::Vector2D Building::WorldPosition(svanes::Vector2D city_position) const {
     return city_position + offset;
 }
 
-svanes::Vector2D
-Building::DeploymentPosition(svanes::Vector2D city_position) const {
-    auto position = WorldPosition(city_position);
-    if (type == BuildingType::NuclearSilo) {
-        // Keep the parked missile beside the silo so both icons can be
-        // selected.
-        position.y -= 12.0F;
-    }
-    return position;
-}
-
 std::span<const UnitType> Building::ProductionTypes() const {
     // Unit types produced at a barracks.
     static constexpr std::array barracks{UnitType::Infantry, UnitType::Recon,
