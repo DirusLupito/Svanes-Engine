@@ -118,6 +118,8 @@ private:
 
     // Display names for human clients, keyed by their network IDs.
     std::map<svanes::ClientId, std::string> player_names;
+    std::vector<svanes::ClientId> elimination_order;
+    bool match_over = false;
 
     // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;

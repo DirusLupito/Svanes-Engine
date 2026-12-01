@@ -9,6 +9,7 @@
 #include <svanes/network/message_serialization.hpp>
 #include <svanes/physics_system.hpp>
 #include <svanes/registry.hpp>
+#include <svanes/timeline_system.hpp>
 
 #include <algorithm>
 #include <iostream>
@@ -131,6 +132,10 @@ void MarchingOrdersServer::UpdateAI(svanes::TicCount elapsed_tics) {
     elapsed_ai_tics %= kAITickInterval;
 
     for (auto &[team, ai] : bots) {
+        if (std::ranges::find(elimination_order, team) !=
+            elimination_order.end()) {
+            continue;
+        }
         for (const auto &order : ai->Tick(*scenario, team)) {
             try {
                 std::visit(
@@ -149,6 +154,12 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
         try {
             if (spectators.contains(input.client)) {
                 throw std::invalid_argument("Spectators cannot issue orders.");
+            }
+            if (match_over ||
+                std::find(elimination_order.begin(), elimination_order.end(),
+                          input.client) != elimination_order.end()) {
+                throw std::invalid_argument(
+                    "Player can no longer issue orders.");
             }
             svanes::MessageReader reader(input.message);
             const auto type = static_cast<OrderType>(reader.ReadUint8());
@@ -281,15 +292,59 @@ void MarchingOrdersServer::PhysicsUpdate(
         writer.WriteText(ai->Name());
     }
     if (scenario) {
-        const auto colliders = scenario->UpdateUnitMovement();
-        if (colliders.size() > 1) {
-            svanes::DetectEntityCollisions(
-                context.world, colliders, context.events, context.parallel_for);
-            context.events.DispatchEvents();
+        if (!match_over) {
+            const auto colliders = scenario->UpdateUnitMovement();
+            if (colliders.size() > 1) {
+                svanes::DetectEntityCollisions(context.world, colliders,
+                                               context.events,
+                                               context.parallel_for);
+                context.events.DispatchEvents();
+            }
+            // Combat, territory, and the snapshot use the corrected unit positions.
+            scenario->Advance(svanes::DefaultPhysicsStepTics);
+            // Check for surviving players to determine if the match should end.
+            std::set<svanes::ClientId> surviving;
+            for (const auto &[id, unit] : scenario->GetUnits()) {
+                if (unit.current_health > 0.0F) {
+                    surviving.insert(unit.team);
+                }
+            }
+            for (const auto &city : scenario->GetCities()) {
+                if (city.owner) {
+                    surviving.insert(*city.owner);
+                }
+            }
+            const auto record_elimination = [&](std::uint32_t team) {
+                if (!surviving.contains(team) &&
+                    std::ranges::find(elimination_order, team) ==
+                        elimination_order.end()) {
+                    elimination_order.push_back(team);
+                }
+            };
+            for (const auto &[id, name] : player_names) {
+                record_elimination(id);
+            }
+            for (const auto &[team, ai] : bots) {
+                record_elimination(team);
+            }
+            if (surviving.size() == 1) {
+                elimination_order.push_back(*surviving.begin());
+                match_over = true;
+                for (const auto &[id, unit] : scenario->GetUnits()) {
+                    context.world.GetComponent<svanes::Timeline>(id).Pause();
+                }
+            } else {
+                UpdateAI(svanes::DefaultPhysicsStepTics);
+            }
         }
-        // Combat, territory, and the snapshot use the corrected unit positions.
-        scenario->Advance(svanes::DefaultPhysicsStepTics);
-        UpdateAI(svanes::DefaultPhysicsStepTics);
+        writer.WriteUint32(
+            match_over ? static_cast<std::uint32_t>(elimination_order.size())
+                       : 0);
+        if (match_over) {
+            for (const auto id : elimination_order) {
+                writer.WriteUint32(id);
+            }
+        }
         const auto snapshot = scenario->MakeSnapshot();
         writer.WriteBytes(snapshot.bytes);
     } else {

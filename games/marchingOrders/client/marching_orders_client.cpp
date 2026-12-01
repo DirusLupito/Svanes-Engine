@@ -394,11 +394,32 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         }
         player_names.swap(names);
         if (started) {
+            const auto result_count = reader.ReadUint32();
+            if (result_count != 0 && result_count != player_names.size()) {
+                throw std::invalid_argument("Invalid scoreboard size.");
+            }
+            std::vector<std::uint32_t> results;
+            for (std::uint32_t index = 0; index < result_count; ++index) {
+                const auto id = reader.ReadUint32();
+                if (!player_names.contains(id) ||
+                    std::find(results.begin(), results.end(), id) !=
+                        results.end()) {
+                    throw std::invalid_argument("Invalid scoreboard player.");
+                }
+                results.push_back(id);
+            }
             scenario.ApplySnapshot(reader.ReadBytes(reader.Remaining()));
             if (!match_started) {
                 lobby_menu.Close(context.world);
                 match_started = true;
             }
+            if (!results.empty() && elimination_order.empty()) {
+                lobby_menu.Initialize(
+                    context.world,
+                    context.world.GetComponent<svanes::TextLabel>(money_label)
+                        .font);
+            }
+            elimination_order = std::move(results);
             if (city_images.empty()) {
                 const auto &cities = scenario.GetCities();
                 city_images.reserve(cities.size());
@@ -466,6 +487,14 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         return;
     }
     UpdateTerritoryView(context, received_snapshot);
+    if (!elimination_order.empty()) {
+        if (lobby_menu.UpdateScoreboard(context, player_names,
+                                        elimination_order)) {
+            context.network.Disconnect();
+            quit = true;
+        }
+        return;
+    }
 
     // Camera and view updates are shared by players and spectators.
     if (spectator) {

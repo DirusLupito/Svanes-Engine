@@ -50,6 +50,20 @@ public:
                 std::uint32_t local_player, bool spectator);
 
     /**
+     * Displays the final standings and handles the disconnect button.
+     *
+     * @param context The input, camera, and registry for this frame.
+     * @param players Display names keyed by team ID.
+     * @param elimination_order The team IDs in elimination order, with the
+     * winner last.
+     *
+     * @return True if the player clicked Disconnect.
+     */
+    bool UpdateScoreboard(const svanes::ClientFrameContext &context,
+                          const std::map<std::uint32_t, std::string> &players,
+                          std::span<const std::uint32_t> elimination_order);
+
+    /**
      * Destroys the lobby menu's render entities and clears the open dropdown.
      *
      * @param world The registry containing the menu.

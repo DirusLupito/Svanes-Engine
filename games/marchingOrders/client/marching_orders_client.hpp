@@ -164,6 +164,7 @@ private:
 
     // Whether the server has started the match and sent the first snapshot.
     bool match_started = false;
+    std::vector<std::uint32_t> elimination_order;
 
     // The type requested by the next spawn, starting with infantry.
     UnitType next_spawn_type = UnitType::Infantry;
