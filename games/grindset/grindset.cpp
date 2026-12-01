@@ -32,9 +32,6 @@ svanes::FontHandle LoadFont(svanes::FontManager &fonts, const std::string &path,
 } // namespace
 
 void Grindset::Initialize(svanes::GameContext &context) {
-    context.camera.x = 960.0F;
-    context.camera.y = 540.0F;
-
     const std::string font_path =
         svanes::AssetPath(GRINDSET_ASSETS_DIR) + "/fonts/consola.ttf";
     font = LoadFont(context.fonts, font_path, kFontPoints);
@@ -81,6 +78,9 @@ void Grindset::Update(const svanes::FrameContext &frame) {
     if (frame.input.WasPressed(svanes::Key::Escape)) {
         quit = true;
     }
+
+    frame.camera.x = static_cast<float>(frame.output_width) * 0.5F;
+    frame.camera.y = static_cast<float>(frame.output_height) * 0.5F;
 
     const float seconds = static_cast<float>(frame.real_delta_tics) /
                           static_cast<float>(svanes::TicsPerSecond);
