@@ -5,7 +5,7 @@
 #include <svanes/network/clientserver/IServer.hpp>
 
 #include <cstdint>
-#include <optional>
+#include <memory>
 #include <set>
 
 namespace marching_orders {
@@ -68,7 +68,9 @@ public:
 
 private:
     // Authoritative state of the game.
-    std::optional<Scenario> scenario;
+    std::unique_ptr<Scenario> scenario;
+
+    std::set<svanes::ClientId> players;
 
     // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;

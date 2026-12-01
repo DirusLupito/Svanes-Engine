@@ -1,4 +1,5 @@
 #include "marching_orders_server.hpp"
+#include "../match_setup.hpp"
 
 #include <svanes/collision_pass.hpp>
 #include <svanes/events/collision_event.hpp>
@@ -11,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace marching_orders {
 
@@ -18,7 +20,6 @@ MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count)
     : player_count(player_count) {}
 
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
-    scenario.emplace(Terrain::Get(), context.world, player_count);
     context.events.Subscribe(
         std::make_unique<svanes::EventHandlerWrapper<svanes::CollisionEvent>>(
             [&world = context.world](const svanes::CollisionEvent &event) {
@@ -39,9 +40,11 @@ void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
 
 svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
     const svanes::ServerJoinContext &context) {
-    const bool spectator = !scenario->AssignStartingCity(context.client);
+    const bool spectator = scenario || players.size() >= player_count;
     if (spectator) {
         spectators.insert(context.client);
+    } else {
+        players.insert(context.client);
     }
     std::cout << "Accepting marchingOrders client " << context.client
               << (spectator ? " as a spectator" : "") << ".\n"
@@ -53,6 +56,8 @@ svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
 
 void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,
                                             svanes::ClientId client) {
+    players.erase(client);
+    spectators.erase(client);
     std::cout << "marchingOrders client " << client << " disconnected.\n"
               << std::flush;
 }
@@ -61,7 +66,24 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
     for (const auto &input : context.network.PollInputs()) {
         try {
             svanes::MessageReader reader(input.message);
-            switch (static_cast<OrderType>(reader.ReadUint8())) {
+            const auto type = static_cast<OrderType>(reader.ReadUint8());
+            if (!scenario && type != OrderType::Start) {
+                throw std::invalid_argument("The match has not started.");
+            }
+            switch (type) {
+            case OrderType::Start: {
+                if (reader.Remaining() != 0 ||
+                    !players.contains(input.client)) {
+                    throw std::invalid_argument("Invalid match start request.");
+                }
+                if (!scenario) {
+                    const std::vector<std::uint32_t> teams(players.begin(),
+                                                           players.end());
+                    scenario =
+                        CreateMatch(Terrain::Get(), context.world, teams);
+                }
+                break;
+            }
             case OrderType::Move: {
                 const auto order = MoveOrder::Decode(input.message);
                 const auto &units = scenario->GetUnits();
@@ -116,15 +138,23 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
 
 void MarchingOrdersServer::PhysicsUpdate(
     const svanes::ServerPhysicsContext &context) {
-    const auto colliders = scenario->UpdateUnitMovement();
-    if (colliders.size() > 1) {
-        svanes::DetectEntityCollisions(context.world, colliders, context.events,
-                                       context.parallel_for);
-        context.events.DispatchEvents();
+    svanes::MessageWriter writer;
+    writer.WriteBool(static_cast<bool>(scenario));
+    if (scenario) {
+        const auto colliders = scenario->UpdateUnitMovement();
+        if (colliders.size() > 1) {
+            svanes::DetectEntityCollisions(
+                context.world, colliders, context.events, context.parallel_for);
+            context.events.DispatchEvents();
+        }
+        // Combat, territory, and the snapshot use the corrected unit positions.
+        scenario->Advance(svanes::DefaultPhysicsStepTics);
+        const auto snapshot = scenario->MakeSnapshot();
+        writer.WriteBytes(snapshot.bytes);
+    } else {
+        writer.WriteUint32(static_cast<std::uint32_t>(players.size()));
     }
-    // Combat, territory, and the snapshot use the corrected unit positions.
-    scenario->Advance(svanes::DefaultPhysicsStepTics);
-    context.network.Broadcast(scenario->MakeSnapshot());
+    context.network.Broadcast(writer.Finish());
 }
 
 } // namespace marching_orders

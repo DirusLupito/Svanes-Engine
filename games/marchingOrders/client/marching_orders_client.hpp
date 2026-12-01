@@ -6,6 +6,7 @@
 #include "city_image.hpp"
 #include "control_groups.hpp"
 #include "line_move.hpp"
+#include "lobby_menu.hpp"
 #include "unit_image.hpp"
 #include "unit_selection.hpp"
 
@@ -144,6 +145,10 @@ private:
     LineMove line_move;
 
     BuildingMenu building_menu;
+
+    LobbyMenu lobby_menu;
+    std::uint32_t lobby_players = 0;
+    bool match_started = false;
 
     // The type requested by the next spawn, starting with infantry.
     UnitType next_spawn_type = UnitType::Infantry;

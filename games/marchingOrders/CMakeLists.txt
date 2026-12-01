@@ -5,6 +5,8 @@ add_library(svanes_marching_orders_common STATIC
     city.hpp
     economy_system.cpp
     economy_system.hpp
+    match_setup.cpp
+    match_setup.hpp
     scenario.cpp
     scenario.hpp
     supply_system.cpp
@@ -46,6 +48,8 @@ add_executable(svanes_game_marching_orders
     client/FogOfWar.hpp
     client/line_move.cpp
     client/line_move.hpp
+    client/lobby_menu.cpp
+    client/lobby_menu.hpp
     client/marching_orders_client.cpp
     client/marching_orders_client.hpp
     client/move_formation.cpp
