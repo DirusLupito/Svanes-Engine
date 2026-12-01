@@ -90,6 +90,9 @@ void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,
 void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
     for (const auto &input : context.network.PollInputs()) {
         try {
+            if (spectators.contains(input.client)) {
+                throw std::invalid_argument("Spectators cannot issue orders.");
+            }
             if (match_over ||
                 std::find(elimination_order.begin(), elimination_order.end(),
                           input.client) != elimination_order.end()) {
@@ -162,6 +165,13 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 if (!scenario) {
                     scenario = CreateMatch(Terrain::Get(), context.world, slots,
                                            city_count);
+                    for (std::size_t index = 0; index < slots.size(); ++index) {
+                        if (slots[index].bot_team) {
+                            player_names.emplace(*slots[index].bot_team,
+                                                 "BOT " +
+                                                     std::to_string(index + 1));
+                        }
+                    }
                 }
                 break;
             }
@@ -197,11 +207,6 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
             }
             case OrderType::Spawn: {
                 const auto order = SpawnOrder::Decode(input.message);
-                if (spectators.contains(input.client)) {
-                    throw std::invalid_argument(
-                        "Spectators cannot spawn units.");
-                }
-
                 // The sender's client ID determines which team owns the unit.
                 scenario->SpawnUnit(order.position, order.type, input.client);
                 break;
