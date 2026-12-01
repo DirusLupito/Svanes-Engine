@@ -7,9 +7,11 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace marching_orders {
 
@@ -24,6 +26,24 @@ constexpr std::string_view kWaterMaskPath =
 
 // Samples along each edge of the packaged square elevation grid.
 constexpr std::int32_t kTerrainSide = 880;
+
+/**
+ * Locates a terrain cell in the row-major grid storage.
+ *
+ * @param x Zero-based column in the grid.
+ * @param y Zero-based row in the grid.
+ *
+ * @return The cell's index in row-major order.
+ *
+ * @throws std::out_of_range if either coordinate is outside the grid.
+ */
+static std::size_t CellIndex(std::int32_t x, std::int32_t y) {
+    if (x < 0 || x >= kTerrainSide || y < 0 || y >= kTerrainSide) {
+        throw std::out_of_range(
+            "Terrain cell coordinates are outside the grid.");
+    }
+    return static_cast<std::size_t>(y) * kTerrainSide + x;
+}
 
 Terrain::Terrain() {
     const auto bytes = svanes::ReadFile(svanes::AssetPath(kElevationGridPath));
@@ -57,6 +77,65 @@ Terrain::Terrain() {
             water_mask, [](std::byte value) { return value > std::byte{1}; })) {
         throw std::runtime_error("Water mask cells must be 0 or 1.");
     }
+
+    const auto unlabeled = std::numeric_limits<std::uint32_t>::max();
+    regions.assign(cells, unlabeled);
+    std::vector<std::size_t> region_sizes;
+    std::vector<bool> region_is_water;
+    std::vector<std::size_t> pending;
+    for (std::size_t start = 0; start < cells; ++start) {
+        if (regions[start] != unlabeled) {
+            continue;
+        }
+        const auto region = static_cast<std::uint32_t>(region_sizes.size());
+        const auto kind = water_mask[start];
+        std::size_t size = 0;
+        regions[start] = region;
+        pending.push_back(start);
+        while (!pending.empty()) {
+            const auto index = pending.back();
+            pending.pop_back();
+            ++size;
+            const auto x = static_cast<std::int32_t>(index % kTerrainSide);
+            const auto y = static_cast<std::int32_t>(index / kTerrainSide);
+            const auto visit = [&](std::int32_t next_x, std::int32_t next_y) {
+                if (next_x < 0 || next_x >= kTerrainSide || next_y < 0 ||
+                    next_y >= kTerrainSide) {
+                    return;
+                }
+                const auto next = CellIndex(next_x, next_y);
+                if (regions[next] == unlabeled && water_mask[next] == kind) {
+                    regions[next] = region;
+                    pending.push_back(next);
+                }
+            };
+            visit(x + 1, y);
+            visit(x - 1, y);
+            visit(x, y + 1);
+            visit(x, y - 1);
+        }
+        region_sizes.push_back(size);
+        region_is_water.push_back(kind == std::byte{1});
+    }
+
+    std::optional<std::uint32_t> sea;
+    std::vector<std::uint32_t> land;
+    for (std::uint32_t region = 0; region < region_sizes.size(); ++region) {
+        if (!region_is_water[region]) {
+            land.push_back(region);
+        } else if (!sea || region_sizes[region] > region_sizes[*sea]) {
+            sea = region;
+        }
+    }
+    if (!sea || land.size() < kCoastCount) {
+        throw std::runtime_error(
+            "The map needs a sea and a land mass for each coast.");
+    }
+    std::ranges::partial_sort(
+        land, land.begin() + kCoastCount, std::greater<>{},
+        [&](std::uint32_t region) { return region_sizes[region]; });
+    sea_region = *sea;
+    std::ranges::copy_n(land.begin(), kCoastCount, coast_regions.begin());
 }
 
 const Terrain &Terrain::Get() {
@@ -80,7 +159,7 @@ std::optional<TerrainCell> Terrain::CellAt(svanes::Vector2D position) const {
 }
 
 bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
-                          bool can_cross_water,
+                          TerrainKind kind,
                           const TerrainCellEntry &can_enter) const {
     const auto start = CellAt(from);
     const auto end = CellAt(to);
@@ -88,18 +167,15 @@ bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
         return false;
     }
 
-    if (can_cross_water && !can_enter) {
-        return true;
-    }
-
+    const bool water = kind == TerrainKind::Water;
     auto [column, row] = *start;
-    if (!can_cross_water &&
-        (IsWaterAt(column, row) || IsWaterAt(end->first, end->second))) {
+    if (IsWaterAt(column, row) != water ||
+        IsWaterAt(end->first, end->second) != water) {
         return false;
     }
 
     const auto allows_step = [&](TerrainCell from_cell, TerrainCell to_cell) {
-        return (can_cross_water || !IsWaterAt(to_cell.first, to_cell.second)) &&
+        return IsWaterAt(to_cell.first, to_cell.second) == water &&
                (!can_enter || can_enter(from_cell, to_cell));
     };
     const double x = static_cast<double>(from.x) + Width() * 0.5;
@@ -139,20 +215,25 @@ bool Terrain::CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
 }
 
 std::int16_t Terrain::ElevationAt(std::int32_t x, std::int32_t y) const {
-    if (x < 0 || x >= Width() || y < 0 || y >= Height()) {
-        throw std::out_of_range(
-            "Terrain cell coordinates are outside the grid.");
-    }
-    return elevations[static_cast<std::size_t>(y) * Width() + x];
+    return elevations[CellIndex(x, y)];
 }
 
 bool Terrain::IsWaterAt(std::int32_t x, std::int32_t y) const {
-    if (x < 0 || x >= Width() || y < 0 || y >= Height()) {
-        throw std::out_of_range(
-            "Terrain cell coordinates are outside the grid.");
+    return water_mask[CellIndex(x, y)] == std::byte{1};
+}
+
+bool Terrain::IsSeaAt(std::int32_t x, std::int32_t y) const {
+    return regions[CellIndex(x, y)] == sea_region;
+}
+
+std::optional<std::size_t> Terrain::CoastAt(std::int32_t x,
+                                            std::int32_t y) const {
+    const auto coast =
+        std::ranges::find(coast_regions, regions[CellIndex(x, y)]);
+    if (coast == coast_regions.end()) {
+        return std::nullopt;
     }
-    return water_mask[static_cast<std::size_t>(y) * Width() + x] ==
-           std::byte{1};
+    return static_cast<std::size_t>(coast - coast_regions.begin());
 }
 
 } // namespace marching_orders

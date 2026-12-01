@@ -4,6 +4,7 @@
 
 #include <svanes/vector2d.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -57,17 +58,44 @@ struct City {
 std::vector<Building> StartingBuildings();
 
 /**
+ * Reports whether a city has a dockyard.
+ *
+ * @param city The city to check.
+ * @return True if one of the city's buildings is a dockyard.
+ */
+bool HasDockyard(const City &city);
+
+/**
+ * Identifies the coast that a city sits on.
+ *
+ * @param terrain The map containing the city.
+ * @param city The city to locate.
+ * @return The coast's index below kCoastCount, or empty for a city on a
+ * smaller island.
+ *
+ * @throws std::bad_optional_access if the city is outside the map.
+ */
+std::optional<std::size_t> CityCoast(const Terrain &terrain, const City &city);
+
+/**
  * Samples unused land tiles that can fit the buildings and starting recon.
  * Each sample is uniform. Each city gets up to ten retries to meet the
  * preferred separation. If all samples are too close, the site farthest
  * from its nearest city is used.
+ *
+ * A city with the main sea 50 units away in some direction also gets a
+ * dockyard there, in a random such direction. With at least kCoastCount
+ * cities, each coast without a dockyard city gets one by moving a city to a
+ * random site there that can fit a dockyard. The moved city is never the
+ * only dockyard city on its own coast.
  *
  * @param terrain The map on which the cities are placed.
  * @param count The number of cities to place.
  * @return Unclaimed cities in placement order.
  *
  * @throws std::invalid_argument if count is zero.
- * @throws std::runtime_error if too few land tiles can fit the city layout.
+ * @throws std::runtime_error if too few land tiles can fit the city layout
+ * or no site on a coast can fit a dockyard.
  */
 std::vector<City> CreateStartingCities(const Terrain &terrain,
                                        std::uint32_t count);

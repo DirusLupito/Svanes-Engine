@@ -37,7 +37,8 @@ void SupplySystem::Rebuild(const std::vector<TerritoryOwnership> &owners,
         const auto index = static_cast<std::size_t>(y) * control.columns + x;
         const auto &owner = owners[index];
         if (supplied[index] || owner.contested || owner.team != city.owner ||
-            !terrain.CanTraverse(city.position, position(index), false)) {
+            !terrain.CanTraverse(city.position, position(index),
+                                 TerrainKind::Land)) {
             continue;
         }
         supplied[index] = 1;
@@ -51,7 +52,8 @@ void SupplySystem::Rebuild(const std::vector<TerritoryOwnership> &owners,
             const auto &owner = owners[next];
             if (supplied[next] || owner.contested ||
                 owner.team != owners[cell].team ||
-                !terrain.CanTraverse(position(cell), position(next), false)) {
+                !terrain.CanTraverse(position(cell), position(next),
+                                     TerrainKind::Land)) {
                 return;
             }
             supplied[next] = 1;

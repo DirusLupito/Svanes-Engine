@@ -8,6 +8,7 @@
 #include "units/mechanized_infantry.hpp"
 #include "units/nuclear_missile.hpp"
 #include "units/recon.hpp"
+#include "units/ship.hpp"
 
 #include <svanes/collision_system.hpp>
 #include <svanes/geometry/geometry.hpp>
@@ -63,6 +64,8 @@ const UnitRules &RulesFor(UnitType type) {
         return CommanderRules;
     case UnitType::NuclearMissile:
         return NuclearMissileRules;
+    case UnitType::Ship:
+        return ShipRules;
     case UnitType::Count:
         break;
     }
@@ -77,8 +80,7 @@ Unit::Unit(svanes::Registry &world, const Scenario &scenario,
     if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
         throw std::invalid_argument("Unit requires a finite position.");
     }
-    if (!scenario.GetTerrain().CanTraverse(position, position,
-                                           rules.can_cross_water)) {
+    if (!scenario.GetTerrain().CanTraverse(position, position, rules.terrain)) {
         throw std::invalid_argument("Unit cannot spawn on this terrain.");
     }
     entity = world.CreateEntity();
@@ -142,19 +144,18 @@ void Unit::ReplanPath(const svanes::Registry &world,
     const auto &pose = world.GetComponent<svanes::Transform>(entity);
     const svanes::Vector2D position{pose.x, pose.y};
     const auto &terrain = scenario.GetTerrain();
-    const auto can_enter = scenario.TerritoryEntryFor(team);
+    const auto can_enter = TerritoryEntry();
     path.clear();
-    if (can_enter(terrain.CellAt(position).value(),
-                  terrain.CellAt(destination).value())) {
-        path = FindTerrainPath(terrain, position, destination,
-                               rules.can_cross_water, can_enter);
+    if (!can_enter || can_enter(terrain.CellAt(position).value(),
+                                terrain.CellAt(destination).value())) {
+        path = FindTerrainPath(terrain, position, destination, rules.terrain,
+                               can_enter);
     }
 
     // An order can point across the front. Keep following the terrain route
     // toward it and let the movement check stop each step at the border.
-    if (path.empty()) {
-        path = FindTerrainPath(terrain, position, destination,
-                               rules.can_cross_water);
+    if (path.empty() && can_enter) {
+        path = FindTerrainPath(terrain, position, destination, rules.terrain);
     }
     if (path.empty()) {
         path.push_back(destination);
@@ -170,6 +171,13 @@ void Unit::ReplanPath(const svanes::Registry &world,
     if (next_path_refresh <= now) {
         next_path_refresh += kPathRefreshInterval;
     }
+}
+
+TerrainCellEntry Unit::TerritoryEntry() const {
+    if (rules.terrain == TerrainKind::Water) {
+        return {};
+    }
+    return scenario.TerritoryEntryFor(team);
 }
 
 void Unit::UpdateVelocity(svanes::Registry &world) {
@@ -256,8 +264,7 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
         arrived ? waypoint : svanes::Vector2D{transform.x, transform.y};
 
     if (!scenario.GetTerrain().CanTraverse(previous_position, position,
-                                           rules.can_cross_water,
-                                           scenario.TerritoryEntryFor(team))) {
+                                           rules.terrain, TerritoryEntry())) {
         transform.x = previous_position.x;
         transform.y = previous_position.y;
     } else {
@@ -277,7 +284,8 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
 void Unit::ResolveCollision(svanes::Registry &world, Unit &other,
                             const svanes::Collision2D &contact,
                             svanes::TicCount delta_tics) {
-    if (contact.penetration_depth <= 0.0F) {
+    if (contact.penetration_depth <= 0.0F ||
+        rules.terrain != other.rules.terrain) {
         return;
     }
 
@@ -314,9 +322,8 @@ void Unit::ApplySeparation(svanes::Registry &world, svanes::Vector2D offset) {
     auto &pose = world.GetComponent<svanes::Transform>(entity);
     const svanes::Vector2D position{pose.x, pose.y};
     const auto separated = position + offset;
-    if (!scenario.GetTerrain().CanTraverse(position, separated,
-                                           rules.can_cross_water,
-                                           scenario.TerritoryEntryFor(team))) {
+    if (!scenario.GetTerrain().CanTraverse(position, separated, rules.terrain,
+                                           TerritoryEntry())) {
         return;
     }
 

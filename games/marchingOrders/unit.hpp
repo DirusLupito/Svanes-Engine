@@ -1,5 +1,7 @@
 #pragma once
 
+#include "terrain.hpp"
+
 #include <svanes/entity.hpp>
 #include <svanes/timeline_system.hpp>
 #include <svanes/vector2d.hpp>
@@ -31,6 +33,7 @@ inline constexpr float kUnitMoveEpsilon = 0.5F;
  * - MechanizedInfantry represents infantry mounted in tracked vehicles.
  * - Commander represents a unit that boosts nearby friendly units' morale.
  * - NuclearMissile represents a missile built at a nuclear silo.
+ * - Ship represents a transport ship built at a dockyard.
  * - Count is a sentinel value for the number of unit types. It is not a valid
  * unit type.
  */
@@ -42,6 +45,7 @@ enum class UnitType : std::uint8_t {
     MechanizedInfantry,
     Commander,
     NuclearMissile,
+    Ship,
     Count
 };
 
@@ -66,8 +70,8 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  * - uphill_penalty is the slowdown factor per meter of rise per world unit.
  *   At the default of 0.005, a rise of 200 meters in one world unit halves
  *   the unit's speed.
- * - can_cross_water indicates whether the unit can occupy water cells. It
- *   defaults to false, so the unit can only travel over land.
+ * - terrain is the kind of cell the unit can occupy. It defaults to land.
+ *   Water units ignore territory, since influence spreads only over land.
  * - control_strength is the unit's influence at full health before distance
  *   falloff.
  *   The default is 1 unit of influence.
@@ -87,7 +91,7 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
 struct UnitRules {
     float base_speed = 8.0F;
     float uphill_penalty = 0.005F;
-    bool can_cross_water = false;
+    TerrainKind terrain = TerrainKind::Land;
     float control_strength = 1.0F;
     float control_radius = 80.0F;
     float sight_radius = 60.0F;
@@ -160,7 +164,7 @@ public:
      * @param target The enemy's entity ID.
      *
      * @throws std::invalid_argument if this unit is dead or the target is
-     * missing, dead, or on the same team.
+     * missing, dead, on the same team, or a ship.
      */
     void SetPursuit(svanes::Registry &world, svanes::Entity target);
 
@@ -174,6 +178,7 @@ public:
     /**
      * Resolves contact between this unit and another unit. Spacing contact
      * contributes velocity to the next step. Body overlap separates positions.
+     * Land and water units pass through each other.
      *
      * @param world The registry containing both units.
      * @param other The other unit in the collision pair.
@@ -277,6 +282,13 @@ private:
      */
     void ReplanPath(const svanes::Registry &world,
                     svanes::Vector2D destination);
+
+    /**
+     * Provides the territory restriction on this unit's movement.
+     *
+     * @return The team's territory test, or an empty test for water units.
+     */
+    TerrainCellEntry TerritoryEntry() const;
 
     /**
      * Changes unit move speed based on terrain conditions.

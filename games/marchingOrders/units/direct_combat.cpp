@@ -20,8 +20,10 @@ void Unit::SetPursuit(svanes::Registry &world, svanes::Entity target) {
         throw std::invalid_argument("Pursuit target does not exist.");
     }
     const auto &enemy = world.GetComponent<Unit>(target);
-    if (enemy.team == team || enemy.current_health <= 0.0F) {
-        throw std::invalid_argument("Pursuit requires a living enemy target.");
+    if (enemy.team == team || enemy.current_health <= 0.0F ||
+        enemy.type == UnitType::Ship) {
+        throw std::invalid_argument(
+            "Pursuit requires a living enemy target that can be attacked.");
     }
     combat_target = target;
     mode = UnitMode::Pursuing;
@@ -35,13 +37,15 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
     }
     auto &pose = world.GetComponent<svanes::Transform>(entity);
 
-    // Distance to a living enemy. Infinity marks an invalid target.
+    // Distance to a living enemy that can be attacked. Infinity marks an
+    // invalid target.
     const auto distance_to_enemy = [&](svanes::Entity candidate) {
         if (candidate == entity || !world.HasComponent<Unit>(candidate)) {
             return std::numeric_limits<float>::infinity();
         }
         const auto &other = world.GetComponent<Unit>(candidate);
-        if (other.team == team || other.current_health <= 0.0F) {
+        if (other.team == team || other.current_health <= 0.0F ||
+            other.type == UnitType::Ship) {
             return std::numeric_limits<float>::infinity();
         }
         const auto &other_pose =

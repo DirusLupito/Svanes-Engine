@@ -2,6 +2,7 @@
 
 #include <svanes/vector2d.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -17,6 +18,18 @@ using TerrainCell = std::pair<std::int32_t, std::int32_t>;
 // Decides whether a step may enter the second terrain cell from the first.
 using TerrainCellEntry = std::function<bool(TerrainCell, TerrainCell)>;
 
+// Number of land masses bordering the map's main sea.
+inline constexpr std::size_t kCoastCount = 2;
+
+/**
+ * Identifies the kind of terrain cell a mover can occupy.
+ *
+ * MEMBERS:
+ * - Land allows only land cells.
+ * - Water allows only water cells.
+ */
+enum class TerrainKind : std::uint8_t { Land, Water };
+
 /**
  * Represents the terrain and general environment of a scenario.
  */
@@ -28,7 +41,7 @@ public:
      * @return The shared terrain for the map.
      *
      * @throws std::runtime_error if the terrain data is unavailable or
-     * invalid.
+     * invalid, or the map lacks a sea and its coasts.
      * @throws std::length_error if the terrain data is too large to load.
      */
     static const Terrain &Get();
@@ -63,13 +76,13 @@ public:
      *
      * @param from The start position in world coordinates.
      * @param to The end position in world coordinates.
-     * @param can_cross_water Whether the moving unit can enter water.
+     * @param kind The kind of cell the moving unit can occupy.
      * @param can_enter An optional restriction on each cell transition.
      *
      * @return True if both endpoints and the intervening cells allow passage.
      */
     bool CanTraverse(svanes::Vector2D from, svanes::Vector2D to,
-                     bool can_cross_water,
+                     TerrainKind kind,
                      const TerrainCellEntry &can_enter = {}) const;
 
     /**
@@ -96,9 +109,40 @@ public:
      */
     bool IsWaterAt(std::int32_t x, std::int32_t y) const;
 
+    /**
+     * Reports whether a terrain cell belongs to the main sea, the largest
+     * body of water connected through cell edges.
+     *
+     * @param x Zero-based column in the grid.
+     * @param y Zero-based row in the grid.
+     *
+     * @return True if the cell is part of the main sea.
+     *
+     * @throws std::out_of_range if either coordinate is outside the grid.
+     */
+    bool IsSeaAt(std::int32_t x, std::int32_t y) const;
+
+    /**
+     * Identifies the coast that a land cell belongs to. The coasts are the
+     * two largest land masses connected through cell edges.
+     *
+     * @param x Zero-based column in the grid.
+     * @param y Zero-based row in the grid.
+     *
+     * @return The coast's index below kCoastCount, or empty for water and
+     * smaller islands.
+     *
+     * @throws std::out_of_range if either coordinate is outside the grid.
+     */
+    std::optional<std::size_t> CoastAt(std::int32_t x, std::int32_t y) const;
+
 private:
     /**
-     * Loads the map's elevations and water mask.
+     * Loads the map's elevations and water mask, then finds its main sea and
+     * coasts.
+     *
+     * @throws std::runtime_error if the map has no water or fewer land masses
+     * than kCoastCount.
      */
     Terrain();
 
@@ -128,6 +172,16 @@ private:
 
     // One byte per terrain cell in row-major order. One marks water.
     std::vector<std::byte> water_mask;
+
+    // Connected region of each terrain cell in row-major order. Cells share a
+    // region when an edge path of the same kind of cell joins them.
+    std::vector<std::uint32_t> regions;
+
+    // Region of the largest body of water.
+    std::uint32_t sea_region = 0;
+
+    // Regions of the largest land masses, in descending order of size.
+    std::array<std::uint32_t, kCoastCount> coast_regions{};
 };
 
 } // namespace marching_orders

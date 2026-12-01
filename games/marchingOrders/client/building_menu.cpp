@@ -26,12 +26,13 @@ static constexpr std::int32_t kMenuZOrder = 20;
 static constexpr float kStockpileLineHeight = 28.0F;
 
 // Production menu titles indexed by building type.
-static constexpr std::array kBuildingNames{"Barracks", "Factory", "Silo"};
+static constexpr std::array kBuildingNames{"Barracks", "Factory", "Silo",
+                                           "Dockyard"};
 
 // Unit names shown on production menu buttons, indexed by unit type.
 static constexpr std::array kUnitNames{
-    "Infantry",      "Armor",     "Recon",          "Field artillery",
-    "Mech infantry", "Commander", "Nuclear missile"};
+    "Infantry",      "Armor",     "Recon",           "Field artillery",
+    "Mech infantry", "Commander", "Nuclear missile", "Ship"};
 
 /**
  * Reserves space for the labels above the production buttons.

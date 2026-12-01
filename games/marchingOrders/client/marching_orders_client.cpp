@@ -242,8 +242,9 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
                 .try_emplace(id, world, state.type, TeamColor(state.team))
                 .first;
         image->second.SetPose(world, state.transform);
-        // Nukes have no health or morale display.
-        if (state.type != UnitType::NuclearMissile) {
+        // Nukes and ships have no health or morale display.
+        if (state.type != UnitType::NuclearMissile &&
+            state.type != UnitType::Ship) {
             image->second.SetBars(
                 world, state.current_health / RulesFor(state.type).max_health,
                 state.morale / 100.0F);
@@ -575,8 +576,10 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         for (const auto &[id, image] : unit_images) {
             const auto &unit = units.at(id);
             // Missile targets are selected through silos, not unit pursuit.
+            // Ships cannot be attacked, so a click on one is a move order.
             if (unit.team != client_id &&
                 unit.type != UnitType::NuclearMissile &&
+                unit.type != UnitType::Ship &&
                 image.Contains(context.world, *click)) {
                 target = id;
                 break;

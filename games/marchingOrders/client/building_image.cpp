@@ -1,5 +1,6 @@
 #include "building_image.hpp"
 #include "../buildings/barracks.hpp"
+#include "../buildings/dockyard.hpp"
 #include "../buildings/factory.hpp"
 #include "../buildings/nuclear_silo.hpp"
 #include "../scenario.hpp"
@@ -73,6 +74,8 @@ svanes::CompositeShape2D CreateBuildingShape(BuildingType type, bool outline) {
         return CreateFactoryShape(outline);
     case BuildingType::NuclearSilo:
         return CreateNuclearTrefoil(5.0F, outline);
+    case BuildingType::Dockyard:
+        return CreateShipWheel(5.0F, outline);
     }
     throw std::invalid_argument("Unknown building type.");
 }

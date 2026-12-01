@@ -487,7 +487,7 @@ public:
      * @return True if the unit received the order, or false if it is missing.
      *
      * @throws std::invalid_argument if the pursuer is dead or its target is
-     * missing, dead, or on the same team.
+     * missing, dead, on the same team, or a ship.
      * @throws std::logic_error if called on a client scenario.
      */
     bool PursueUnit(const PursueOrder &order);

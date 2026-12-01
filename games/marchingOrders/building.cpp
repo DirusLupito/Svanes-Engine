@@ -13,6 +13,9 @@ Building MakeCityBuilding(BuildingType type) {
         return {type, {18.0F, -7.0F}};
     case BuildingType::NuclearSilo:
         return {type, {0.0F, -12.0F}};
+    case BuildingType::Dockyard:
+        throw std::invalid_argument(
+            "A dockyard's offset is chosen for each city.");
     }
     throw std::invalid_argument("Unknown building type.");
 }
@@ -33,6 +36,9 @@ std::span<const UnitType> Building::ProductionTypes() const {
     // Unit types produced at a nuclear silo.
     static constexpr std::array silo{UnitType::NuclearMissile};
 
+    // Unit types produced at a dockyard.
+    static constexpr std::array dockyard{UnitType::Ship};
+
     switch (type) {
     case BuildingType::Barracks:
         return barracks;
@@ -40,6 +46,8 @@ std::span<const UnitType> Building::ProductionTypes() const {
         return factory;
     case BuildingType::NuclearSilo:
         return silo;
+    case BuildingType::Dockyard:
+        return dockyard;
     }
     throw std::invalid_argument("Unknown building type.");
 }

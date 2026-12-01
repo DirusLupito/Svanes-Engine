@@ -46,7 +46,9 @@ struct LobbySlot {
 std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots);
 
 /**
- * Initializes the match.
+ * Initializes the match. Cities without a starting team keep one random
+ * building, except that each coast keeps at least one dockyard if any of
+ * its cities had one.
  *
  * @param terrain The terrain map of the world that is being initialized.
  * @param world The registry containing everything for the match being

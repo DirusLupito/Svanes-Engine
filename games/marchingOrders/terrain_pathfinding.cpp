@@ -41,16 +41,17 @@ using SearchEntry = std::tuple<std::int32_t, std::int32_t, std::size_t>;
 
 std::vector<svanes::Vector2D>
 FindTerrainPath(const Terrain &terrain, svanes::Vector2D from,
-                svanes::Vector2D to, bool can_cross_water,
+                svanes::Vector2D to, TerrainKind kind,
                 const TerrainCellEntry &can_enter) {
+    const bool water = kind == TerrainKind::Water;
     const auto start = terrain.CellAt(from);
     const auto goal = terrain.CellAt(to);
     if (!start || !goal ||
-        (!can_cross_water && (terrain.IsWaterAt(start->first, start->second) ||
-                              terrain.IsWaterAt(goal->first, goal->second)))) {
+        terrain.IsWaterAt(start->first, start->second) != water ||
+        terrain.IsWaterAt(goal->first, goal->second) != water) {
         return {};
     }
-    if (terrain.CanTraverse(from, to, can_cross_water, can_enter)) {
+    if (terrain.CanTraverse(from, to, kind, can_enter)) {
         return {to};
     }
 
@@ -96,7 +97,7 @@ FindTerrainPath(const Terrain &terrain, svanes::Vector2D from,
             const auto next_y = y + dy;
             if (next_x < 0 || next_x >= width || next_y < 0 ||
                 next_y >= height ||
-                (!can_cross_water && terrain.IsWaterAt(next_x, next_y)) ||
+                terrain.IsWaterAt(next_x, next_y) != water ||
                 (can_enter && !can_enter({x, y}, {next_x, next_y}))) {
                 continue;
             }
@@ -130,8 +131,7 @@ FindTerrainPath(const Terrain &terrain, svanes::Vector2D from,
     auto anchor = from;
     std::size_t kept = 0;
     for (std::size_t next = 1; next < path.size(); ++next) {
-        if (!terrain.CanTraverse(anchor, path[next], can_cross_water,
-                                 can_enter)) {
+        if (!terrain.CanTraverse(anchor, path[next], kind, can_enter)) {
             anchor = path[next - 1];
             path[kept++] = anchor;
         }

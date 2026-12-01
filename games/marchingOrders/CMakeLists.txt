@@ -26,6 +26,7 @@ add_library(svanes_marching_orders_common STATIC
     units/mechanized_infantry.hpp
     units/nuclear_missile.hpp
     units/recon.hpp
+    units/ship.hpp
     utils/influence_map.cpp
     utils/influence_map.hpp
 )
@@ -34,6 +35,8 @@ target_link_libraries(svanes_marching_orders_common PUBLIC Svanes::Engine)
 add_executable(svanes_game_marching_orders
     buildings/barracks.cpp
     buildings/barracks.hpp
+    buildings/dockyard.cpp
+    buildings/dockyard.hpp
     buildings/factory.cpp
     buildings/factory.hpp
     buildings/nuclear_silo.cpp
@@ -71,6 +74,7 @@ add_executable(svanes_game_marching_orders
     units/mechanized_infantry.cpp
     units/nuclear_missile.cpp
     units/recon.cpp
+    units/ship.cpp
 )
 target_link_libraries(svanes_game_marching_orders PRIVATE svanes_marching_orders_common)
 svanes_game_package(svanes_game_marching_orders marchingOrders marchingOrders marchingOrders)

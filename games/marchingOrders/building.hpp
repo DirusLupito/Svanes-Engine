@@ -18,8 +18,14 @@ namespace marching_orders {
  * - Barracks is an infantry making facility.
  * - Factory is a tank making facility.
  * - NuclearSilo produces nuclear missiles.
+ * - Dockyard produces ships. It sits in the sea at a per-city offset.
  */
-enum class BuildingType : std::uint8_t { Barracks, Factory, NuclearSilo };
+enum class BuildingType : std::uint8_t {
+    Barracks,
+    Factory,
+    NuclearSilo,
+    Dockyard
+};
 
 /**
  * Describes a building placed on the map.
@@ -72,7 +78,8 @@ struct Building {
  * @param type The kind of facility to place.
  *
  * @return The building with an empty production queue.
- * @throws std::invalid_argument if the building type is unknown.
+ * @throws std::invalid_argument if the building type is unknown or is a
+ * dockyard, whose offset depends on the city's surroundings.
  */
 Building MakeCityBuilding(BuildingType type);
 

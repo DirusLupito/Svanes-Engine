@@ -1,8 +1,10 @@
 #include "match_setup.hpp"
 #include "city.hpp"
 #include "scenario.hpp"
+#include "terrain.hpp"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <numeric>
 #include <random>
@@ -57,11 +59,40 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
     auto cities = CreateStartingCities(terrain, city_count);
     std::mt19937 generator{std::random_device{}()};
     std::ranges::shuffle(cities, generator);
+
+    // Starting cities keep every building. On each coast where none of them
+    // has a dockyard, one other dockyard city keeps only its dockyard.
+    std::array<bool, kCoastCount> coast_has_starting_dockyard{};
+    std::array<std::vector<std::size_t>, kCoastCount> stripped_dockyards;
+    for (std::size_t index = 0; index < cities.size(); ++index) {
+        const auto coast = CityCoast(terrain, cities[index]);
+        if (!coast || !HasDockyard(cities[index])) {
+            continue;
+        }
+        if (index < teams.size()) {
+            coast_has_starting_dockyard[*coast] = true;
+        } else {
+            stripped_dockyards[*coast].push_back(index);
+        }
+    }
+    std::vector<std::size_t> dockyard_keepers;
+    for (std::size_t coast = 0; coast < kCoastCount; ++coast) {
+        const auto &candidates = stripped_dockyards[coast];
+        if (!coast_has_starting_dockyard[coast] && !candidates.empty()) {
+            dockyard_keepers.push_back(
+                candidates[std::uniform_int_distribution<std::size_t>{
+                    0, candidates.size() - 1}(generator)]);
+        }
+    }
+
     for (std::size_t index = teams.size(); index < cities.size(); ++index) {
         auto &city = cities[index];
         const auto building =
-            city.buildings[std::uniform_int_distribution<std::size_t>{
-                0, city.buildings.size() - 1}(generator)];
+            std::ranges::find(dockyard_keepers, index) != dockyard_keepers.end()
+                ? *std::ranges::find(city.buildings, BuildingType::Dockyard,
+                                     &Building::type)
+                : city.buildings[std::uniform_int_distribution<std::size_t>{
+                      0, city.buildings.size() - 1}(generator)];
         city.buildings = {building};
     }
 

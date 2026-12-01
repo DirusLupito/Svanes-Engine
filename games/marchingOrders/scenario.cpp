@@ -53,7 +53,8 @@ constexpr std::size_t kCityRecordBytes =
 
 // Building types in the order their production queues appear in a snapshot.
 constexpr std::array kBuildingSnapshotOrder{
-    BuildingType::Barracks, BuildingType::Factory, BuildingType::NuclearSilo};
+    BuildingType::Barracks, BuildingType::Factory, BuildingType::NuclearSilo,
+    BuildingType::Dockyard};
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -351,7 +352,7 @@ ProductionOrder ProductionOrder::Decode(const svanes::NetworkMessage &message) {
         .city = reader.ReadUint32(),
         .building = static_cast<BuildingType>(reader.ReadUint8()),
         .type = ReadUnitType(reader)};
-    if (reader.Remaining() != 0 || order.building > BuildingType::NuclearSilo) {
+    if (reader.Remaining() != 0 || order.building > BuildingType::Dockyard) {
         throw std::invalid_argument("Invalid production request.");
     }
     return order;
@@ -532,7 +533,7 @@ void Scenario::QueueProduction(const ProductionOrder &order,
     }
     const auto &rules = RulesFor(order.type);
     const auto position = building->WorldPosition(city.position);
-    if (!terrain.CanTraverse(position, position, rules.can_cross_water)) {
+    if (!terrain.CanTraverse(position, position, rules.terrain)) {
         throw std::invalid_argument("The facility cannot deploy this unit.");
     }
 
@@ -933,6 +934,10 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
             if (type == BuildingType::NuclearSilo) {
                 writer.WriteUint32(building->missile_stockpile);
             }
+            if (type == BuildingType::Dockyard) {
+                writer.WriteFloat32(building->offset.x);
+                writer.WriteFloat32(building->offset.y);
+            }
             const auto &queue = building->production_queue;
             if (!std::in_range<std::uint32_t>(queue.size())) {
                 throw std::length_error(
@@ -1049,7 +1054,18 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
             if ((building_mask & (1U << std::to_underlying(type))) == 0) {
                 continue;
             }
-            auto &building = buildings.emplace_back(MakeCityBuilding(type));
+            if (type == BuildingType::Dockyard) {
+                const svanes::Vector2D offset{reader.ReadFloat32(),
+                                              reader.ReadFloat32()};
+                if (!std::isfinite(offset.x) || !std::isfinite(offset.y)) {
+                    throw std::invalid_argument(
+                        "Scenario snapshot contains a nonfinite dockyard.");
+                }
+                buildings.push_back({.type = type, .offset = offset});
+            } else {
+                buildings.push_back(MakeCityBuilding(type));
+            }
+            auto &building = buildings.back();
             if (type == BuildingType::NuclearSilo) {
                 building.missile_stockpile = reader.ReadUint32();
             }
