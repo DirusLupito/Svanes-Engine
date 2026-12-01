@@ -15,7 +15,7 @@ inline constexpr UnitRules MechanizedInfantryRules{.base_speed = 20.0F,
                                                    .uphill_penalty = 0.03F,
                                                    .control_strength = 1.5F,
                                                    .max_health = 110.0F,
-                                                   .attack_damage = 0.6875F,
+                                                   .attack_damage = 1.375F,
                                                    .cost = 100};
 
 /**

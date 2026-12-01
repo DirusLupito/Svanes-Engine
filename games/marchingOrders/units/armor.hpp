@@ -15,7 +15,7 @@ inline constexpr UnitRules ArmorRules{.base_speed = 24.0F,
                                       .uphill_penalty = 0.04F,
                                       .control_strength = 2.0F,
                                       .max_health = 150.0F,
-                                      .attack_damage = 0.9375F,
+                                      .attack_damage = 1.875F,
                                       .cost = 150};
 
 /**

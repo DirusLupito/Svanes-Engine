@@ -17,7 +17,7 @@ inline constexpr UnitRules ReconRules{.base_speed = 12.0F,
                                       .sight_radius =
                                           2.0F * UnitRules{}.sight_radius,
                                       .max_health = 70.0F,
-                                      .attack_damage = 0.375F,
+                                      .attack_damage = 0.75F,
                                       .cost = 15};
 
 /**

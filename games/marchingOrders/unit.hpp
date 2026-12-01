@@ -89,7 +89,7 @@ struct UnitRules {
     float sight_radius = 60.0F;
     float max_health = 100.0F;
     float attack_range = 20.0F;
-    float attack_damage = 0.625F;
+    float attack_damage = 1.25F;
     float attack_speed = 4.0F;
     std::uint32_t cost = 0;
 };
