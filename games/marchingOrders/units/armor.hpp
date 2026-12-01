@@ -11,11 +11,11 @@ namespace marching_orders {
 struct UnitVisual;
 
 // Unit rules for armor.
-inline constexpr UnitRules ArmorRules{.base_speed = 240.0F,
+inline constexpr UnitRules ArmorRules{.base_speed = 24.0F,
                                       .uphill_penalty = 0.04F,
                                       .control_strength = 2.0F,
                                       .max_health = 150.0F,
-                                      .attack_damage = 7.5F,
+                                      .attack_damage = 0.9375F,
                                       .cost = 150};
 
 /**

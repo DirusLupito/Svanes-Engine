@@ -57,7 +57,7 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  *
  * FIELDS:
  * - base_speed is the travel speed on level ground, in world units per second.
- *   The default is 80.
+ *   The default is 8.
  * - uphill_penalty is the slowdown factor per meter of rise per world unit.
  *   At the default of 0.005, a rise of 200 meters in one world unit halves
  *   the unit's speed.
@@ -78,7 +78,7 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  *   modifies it.
  */
 struct UnitRules {
-    float base_speed = 80.0F;
+    float base_speed = 8.0F;
     float uphill_penalty = 0.005F;
     bool can_cross_water = false;
     float control_strength = 1.0F;
@@ -86,8 +86,8 @@ struct UnitRules {
     float sight_radius = 60.0F;
     float max_health = 100.0F;
     float attack_range = 20.0F;
-    float attack_damage = 5.0F;
-    float attack_speed = 1.0F;
+    float attack_damage = 0.625F;
+    float attack_speed = 4.0F;
     std::uint32_t cost = 0;
 };
 
