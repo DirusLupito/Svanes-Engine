@@ -35,6 +35,8 @@ add_executable(svanes_game_marching_orders
     buildings/factory.hpp
     client/building_image.cpp
     client/building_image.hpp
+    client/building_menu.cpp
+    client/building_menu.hpp
     client/city_image.cpp
     client/city_image.hpp
     client/client_main.cpp

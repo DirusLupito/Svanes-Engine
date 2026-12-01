@@ -2,6 +2,7 @@
 
 #include "../scenario.hpp"
 #include "building_image.hpp"
+#include "building_menu.hpp"
 #include "city_image.hpp"
 #include "line_move.hpp"
 #include "unit_image.hpp"
@@ -137,6 +138,8 @@ private:
 
     // Right-button line move tracking and its preview.
     LineMove line_move;
+
+    BuildingMenu building_menu;
 
     // The type requested by the next spawn, starting with infantry.
     UnitType next_spawn_type = UnitType::Infantry;

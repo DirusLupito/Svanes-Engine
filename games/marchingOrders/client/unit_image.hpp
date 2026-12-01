@@ -44,6 +44,8 @@ struct UnitVisual {
     std::vector<Layer> layers;
 };
 
+UnitVisual CreateUnitVisual(UnitType type, svanes::Color color);
+
 /**
  * Builds the team-colored frame shared by friendly unit symbols.
  *
