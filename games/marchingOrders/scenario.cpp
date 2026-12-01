@@ -291,6 +291,7 @@ svanes::NetworkMessage SpawnOrder::Encode() const {
     writer.WriteFloat32(position.x);
     writer.WriteFloat32(position.y);
     writer.WriteUint8(static_cast<std::uint8_t>(type));
+    writer.WriteBool(purchase);
     return writer.Finish();
 }
 
@@ -301,7 +302,8 @@ SpawnOrder SpawnOrder::Decode(const svanes::NetworkMessage &message) {
     }
     const SpawnOrder order{
         .position = {reader.ReadFloat32(), reader.ReadFloat32()},
-        .type = ReadUnitType(reader)};
+        .type = ReadUnitType(reader),
+        .purchase = reader.ReadBool()};
     if (reader.Remaining() != 0 || !std::isfinite(order.position.x) ||
         !std::isfinite(order.position.y)) {
         throw std::invalid_argument("Invalid unit spawn request.");
@@ -403,8 +405,14 @@ bool Scenario::AssignStartingCity(std::uint32_t team) {
 }
 
 svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
-                                   std::uint32_t team) {
+                                   std::uint32_t team, bool purchase) {
     auto &server = GetSimulation();
+    const auto cost = purchase ? RulesFor(type).cost : 0;
+    const auto &balances = economy.Balances();
+    const auto balance = balances.find(team);
+    if (purchase && (balance == balances.end() || balance->second < cost)) {
+        throw std::invalid_argument("Team cannot afford this unit.");
+    }
     auto &world = server.world;
     Unit unit(world, terrain, position, type, team);
     const auto id = unit.GetEntity();
@@ -422,6 +430,9 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
     } catch (...) {
         world.DestroyEntity(id);
         throw;
+    }
+    if (purchase) {
+        economy.Spend(team, cost);
     }
     return id;
 }

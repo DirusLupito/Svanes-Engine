@@ -146,8 +146,9 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
             add_shape(std::move(shape), {-132.0F, y + (star ? 17.5F : 0.0F)},
                       kMenuZOrder + 2 + static_cast<std::int32_t>(layer));
         }
-        add_label(options[row].name, {-92.0F, y},
-                  svanes::TextAlignment::CenterLeft);
+        add_label(std::string{options[row].name} + " " +
+                      std::to_string(RulesFor(options[row].type).cost),
+                  {-92.0F, y}, svanes::TextAlignment::CenterLeft);
     }
 }
 
@@ -233,7 +234,8 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
                 context.network.Send(SpawnOrder{
                     .position = city.buildings[building_index].WorldPosition(
                         city.position),
-                    .type = options[row].type}
+                    .type = options[row].type,
+                    .purchase = true}
                                          .Encode());
                 break;
             }
