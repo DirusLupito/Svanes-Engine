@@ -81,8 +81,6 @@ public:
      * until the selection changes or is destroyed.
      */
     std::span<const svanes::Entity> SelectedUnits() const;
-
-private:
     /**
      * Replaces the selection and updates the affected highlights.
      *
@@ -94,6 +92,7 @@ private:
                           std::map<svanes::Entity, UnitImage> &images,
                           std::vector<svanes::Entity> units);
 
+private:
     /**
      * Updates the fill and outline of the selection box.
      *

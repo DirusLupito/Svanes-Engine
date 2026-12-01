@@ -4,6 +4,7 @@
 #include "building_image.hpp"
 #include "building_menu.hpp"
 #include "city_image.hpp"
+#include "control_groups.hpp"
 #include "line_move.hpp"
 #include "unit_image.hpp"
 #include "unit_selection.hpp"
@@ -135,6 +136,9 @@ private:
 
     // The client's selection gestures and highlighted units.
     UnitSelection selection;
+
+    // Saved selections assigned to the number keys.
+    ControlGroups control_groups;
 
     // Right-button line move tracking and its preview.
     LineMove line_move;

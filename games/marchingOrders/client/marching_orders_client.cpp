@@ -48,11 +48,13 @@ constexpr float kMinimumTerritoryBorderPixels = 1.5F;
 // Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
 
-// Selects units of the currently selected types using left Ctrl and Z.
+// Input chord using left Ctrl and Z to select units of the currently selected
+// types.
 const auto kSelectSameTypesLeft =
     svanes::Chord::AllDown(svanes::Key::LeftControl, svanes::Key::Z);
 
-// Selects units of the currently selected types using right Ctrl and Z.
+// Input chord using right Ctrl and Z to select units of the currently selected
+// types.
 const auto kSelectSameTypesRight =
     svanes::Chord::AllDown(svanes::Key::RightControl, svanes::Key::Z);
 
@@ -100,6 +102,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
             .visible = false});
 
     selection.Initialize(context.world);
+    control_groups.Initialize(context.input);
     line_move.Initialize(context.world);
 
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
@@ -405,10 +408,12 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         return;
     }
 
+    const auto &units = scenario.GetUnits();
+    control_groups.Update(context, units, unit_images, client_id, selection);
+
     const auto mouse = context.input.MousePosition();
     const auto position =
         context.camera.ScreenToWorld({mouse.x, mouse.y, 0.0F, 0.0F});
-    const auto &units = scenario.GetUnits();
     selection.Update(context, units, unit_images, client_id,
                      {position.x, position.y});
     if (context.input.WasTriggered(kSelectSameTypesLeft) ||

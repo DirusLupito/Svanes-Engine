@@ -40,6 +40,8 @@ add_executable(svanes_game_marching_orders
     client/city_image.cpp
     client/city_image.hpp
     client/client_main.cpp
+    client/control_groups.cpp
+    client/control_groups.hpp
     client/FogOfWar.cpp
     client/FogOfWar.hpp
     client/line_move.cpp
