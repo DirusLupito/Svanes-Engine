@@ -251,4 +251,4 @@ BuildingMenu::SelectedBuilding() const {
     }
     return std::pair{*city_index, building_index};
 }
-}
+} // namespace marching_orders

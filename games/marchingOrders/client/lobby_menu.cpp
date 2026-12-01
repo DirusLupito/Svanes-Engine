@@ -85,4 +85,4 @@ void LobbyMenu::Close(svanes::Registry &world) {
     }
 }
 
-}
+} // namespace marching_orders

@@ -14,10 +14,12 @@ class Scenario;
 class Terrain;
 
 /**
- * Initializes the match, including creating cities, assigning starting cities to players, and giving starting units.
- * 
+ * Initializes the match, including creating cities, assigning starting cities
+ * to players, and giving starting units.
+ *
  * @param terrain The terrain map of the world that is being initialized.
- * @param world The registry containing everything for the match being initialized.
+ * @param world The registry containing everything for the match being
+ * initialized.
  * @param players The IDs of the players participating in the match.
  *
  * @return The constructed game scenario.
@@ -26,4 +28,4 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,
                                       std::span<const std::uint32_t> players);
 
-}
+} // namespace marching_orders

@@ -51,7 +51,7 @@ MakeLineMoveOrders(std::span<const svanes::Entity> units,
 
     // For n > 1, t = i / (n - 1) puts the first unit at 0, the last at 1,
     // and each pair of adjacent destinations a distance L.back() / (n - 1)
-    // apart along the line. 
+    // apart along the line.
     //
     // The target distance d = t * L.back() is in the segment [j-1, j] when
     // L[j-1] <= d <= L[j]. The fraction along that segment is then

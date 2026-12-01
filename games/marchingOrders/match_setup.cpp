@@ -45,4 +45,4 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
     return scenario;
 }
 
-}
+} // namespace marching_orders

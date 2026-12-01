@@ -11,7 +11,7 @@
 namespace svanes {
 struct Collision2D;
 class Registry;
-}
+} // namespace svanes
 
 namespace marching_orders {
 
