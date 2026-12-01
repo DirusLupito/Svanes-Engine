@@ -14,7 +14,8 @@ inline constexpr UnitRules CommanderRules = [] {
 
 /**
  * Checks whether a living friendly commander is close enough to boost morale.
- * A commander can benefit from its own aura.
+ * A commander can benefit from its own aura. A commander aboard a ship has no
+ * aura.
  *
  * @param world The registry containing units and their positions.
  * @param unit The unit whose morale is being evaluated.

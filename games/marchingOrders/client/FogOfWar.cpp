@@ -202,9 +202,11 @@ ComputeFogOfWarView(const ControlGrid &control,
     view.visible_cells.resize(static_cast<std::size_t>(control.columns) *
                               control.rows);
 
-    // Figure out which cells are visible to us.
+    // Figure out which cells are visible to us. Cargo sees nothing until it
+    // lands.
     for (const auto &[id, unit] : units) {
-        if ((!team || unit.team == *team) && unit.current_health > 0.0F) {
+        if ((!team || unit.team == *team) && unit.current_health > 0.0F &&
+            !unit.carrier) {
             StampSight(control, {unit.transform.x, unit.transform.y},
                        RulesFor(unit.type).sight_radius, view.visible_cells);
         }

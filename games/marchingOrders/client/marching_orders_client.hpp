@@ -136,7 +136,12 @@ private:
     Scenario scenario{Terrain::Get()};
 
     // Local unit images keyed by the unit IDs used in orders and snapshots.
+    // Units aboard ships are left out.
     std::map<svanes::Entity, UnitImage> unit_images;
+
+    // Images of units aboard ships, drawn over their ships and keyed by the
+    // cargo's unit ID.
+    std::map<svanes::Entity, UnitImage> cargo_images;
 
     // The client's selection gestures and highlighted units.
     UnitSelection selection;

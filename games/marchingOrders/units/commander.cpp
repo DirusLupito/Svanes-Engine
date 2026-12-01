@@ -21,7 +21,8 @@ float CommanderMoraleBonus(const svanes::Registry &world, const Unit &unit) {
             const svanes::Transform &commander_pose) {
             if (bonus != 0.0F || commander.GetType() != UnitType::Commander ||
                 commander.GetTeam() != unit.GetTeam() ||
-                commander.GetCurrentHealth() <= 0.0F) {
+                commander.GetCurrentHealth() <= 0.0F ||
+                commander.GetCarrier()) {
                 return;
             }
             if (std::hypot(commander_pose.x - pose.x,

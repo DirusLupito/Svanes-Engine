@@ -14,7 +14,9 @@
 #include <cstdint>
 #include <numbers>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace marching_orders {
 
@@ -35,6 +37,62 @@ constexpr std::int32_t kBarZOrder = 10;
 
 // Distance from the center to the tips of the commander star in world units.
 constexpr float kCommanderStarRadius = 2.0F;
+
+// Size of a cargo symbol relative to an ordinary unit symbol.
+constexpr float kCargoScale = 0.8F;
+
+// Draw order of a cargo symbol's first layer, above its ship's layers.
+constexpr std::int32_t kCargoZOrder = 8;
+
+/**
+ * Scales a primitive or composite shape about the local origin.
+ *
+ * @param shape The shape to scale.
+ * @param scale The factor applied to positions and sizes.
+ * @return The scaled shape.
+ */
+template <typename Shape> static Shape ScaleShape(Shape shape, float scale) {
+    if constexpr (std::is_same_v<Shape, svanes::CompositeShape2D>) {
+        for (auto &part : shape.parts) {
+            part.transform.x *= scale;
+            part.transform.y *= scale;
+            part.shape = std::visit(
+                [scale](auto primitive) -> svanes::Primitive2D {
+                    return ScaleShape(std::move(primitive), scale);
+                },
+                part.shape);
+        }
+    } else if constexpr (std::is_same_v<Shape, svanes::ConvexPolygon2D>) {
+        auto vertices = shape.Vertices();
+        for (auto &vertex : vertices) {
+            vertex *= scale;
+        }
+        shape = svanes::ConvexPolygon2D{std::move(vertices)};
+    } else if constexpr (std::is_same_v<Shape, svanes::Triangle2D>) {
+        for (auto &vertex : shape.vertices) {
+            vertex *= scale;
+        }
+    } else {
+        shape.x *= scale;
+        shape.y *= scale;
+        if constexpr (std::is_same_v<Shape, svanes::Circle2D>) {
+            shape.radius *= scale;
+        } else {
+            shape.width *= scale;
+            shape.height *= scale;
+        }
+    }
+    return shape;
+}
+
+svanes::Geometry2D ScaleGeometry(const svanes::Geometry2D &geometry,
+                                 float scale) {
+    return std::visit(
+        [scale](const auto &shape) -> svanes::Geometry2D {
+            return ScaleShape(shape, scale);
+        },
+        geometry);
+}
 
 UnitVisual CreateUnitFrame(svanes::Color color) {
     constexpr svanes::Rectangle2D frame{
@@ -120,15 +178,24 @@ UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
 }
 
 UnitImage::UnitImage(svanes::Registry &world, UnitType type,
-                     svanes::Color color) {
+                     svanes::Color color, bool cargo) {
     auto visual = CreateUnitVisual(type, color);
+    if (cargo) {
+        for (auto &layer : visual.layers) {
+            layer.shape.geometry =
+                ScaleGeometry(layer.shape.geometry, kCargoScale);
+        }
+        visual.bounds.width *= kCargoScale;
+        visual.bounds.height *= kCargoScale;
+    }
     bounds = visual.bounds;
     heading_offset = visual.heading_offset;
     parts.reserve(visual.layers.size() + 4);
     selection_colors.reserve(visual.layers.size());
 
-    // The first symbol layer draws above the fog. Later layers draw in order.
-    std::int32_t z_order = 4;
+    // The first symbol layer draws above the fog, or above the ship for
+    // cargo. Later layers draw in order.
+    std::int32_t z_order = cargo ? kCargoZOrder : 4;
     try {
         for (auto &layer : visual.layers) {
             const auto entity = world.CreateEntity();
@@ -156,9 +223,10 @@ UnitImage::UnitImage(svanes::Registry &world, UnitType type,
                 world.AddComponent<svanes::Transform>(entity);
                 auto color =
                     layer == 0 ? svanes::Color{32, 32, 32} : colors[index];
-                if (type == UnitType::NuclearMissile ||
+                if (cargo || type == UnitType::NuclearMissile ||
                     type == UnitType::Ship) {
-                    // Missiles and ships have no health or morale bar.
+                    // Cargo, missiles, and ships have no health or morale
+                    // bar.
                     color.alpha = 0;
                 }
                 world.AddComponent<svanes::SolidShape>(

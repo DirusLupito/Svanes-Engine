@@ -236,4 +236,9 @@ std::optional<std::size_t> Terrain::CoastAt(std::int32_t x,
     return static_cast<std::size_t>(coast - coast_regions.begin());
 }
 
+bool Terrain::AreConnected(TerrainCell from, TerrainCell to) const {
+    return regions[CellIndex(from.first, from.second)] ==
+           regions[CellIndex(to.first, to.second)];
+}
+
 } // namespace marching_orders

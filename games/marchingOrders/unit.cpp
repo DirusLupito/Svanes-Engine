@@ -36,9 +36,6 @@ constexpr svanes::TicCount kMoraleRecoveryDelay = 5 * svanes::TicsPerSecond;
 // Unit tics required for one increment of morale recovery.
 constexpr svanes::TicCount kMoraleRecoveryInterval = 2 * svanes::TicsPerSecond;
 
-// Radius of the inner circle used for teleport-based spacing, in world units.
-constexpr float kUnitBodyRadius = 5.0F;
-
 // Radius of the outer circle used for repulsion-based spacing, in world units.
 constexpr float kUnitSpacingRadius = 1.5F * kUnitBodyRadius;
 
@@ -453,4 +450,41 @@ float Unit::GetMorale(const svanes::Registry &world) const {
 }
 
 std::uint32_t Unit::GetTeam() const { return team; }
+
+void Unit::Board(svanes::Registry &world, svanes::Entity ship) {
+    carrier = ship;
+    path.clear();
+    combat_target.reset();
+    mode = UnitMode::Defending;
+    auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
+    motion.velocity_x = 0.0F;
+    motion.velocity_y = 0.0F;
+    motion.acceleration_x = 0.0F;
+    motion.acceleration_y = 0.0F;
+}
+
+void Unit::Disembark(svanes::Registry &world, svanes::Vector2D position) {
+    if (!carrier) {
+        throw std::invalid_argument("Only a unit aboard a ship can land.");
+    }
+    if (!scenario.GetTerrain().CanTraverse(position, position, rules.terrain)) {
+        throw std::invalid_argument("Unit cannot land on this terrain.");
+    }
+    carrier.reset();
+    auto &pose = world.GetComponent<svanes::Transform>(entity);
+    pose.x = position.x;
+    pose.y = position.y;
+    previous_position = position;
+    hold_position = position;
+
+    // Kinematics kept running on the hidden unit, so drop any motion it
+    // gathered while aboard.
+    auto &motion = world.GetComponent<svanes::Kinematic2D>(entity);
+    motion.velocity_x = 0.0F;
+    motion.velocity_y = 0.0F;
+    motion.acceleration_x = 0.0F;
+    motion.acceleration_y = 0.0F;
+}
+
+std::optional<svanes::Entity> Unit::GetCarrier() const { return carrier; }
 } // namespace marching_orders

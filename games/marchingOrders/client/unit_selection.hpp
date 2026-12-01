@@ -26,6 +26,16 @@ class UnitImage;
 struct UnitState;
 
 /**
+ * Decides whether the local player can select and order a unit.
+ *
+ * @param unit The unit's current state.
+ * @param team The local player's team.
+ * @return True for the team's units, other than missiles and units aboard
+ * ships.
+ */
+bool CanSelectUnit(const UnitState &unit, std::uint32_t team);
+
+/**
  * Manages selection gestures and highlights selected units.
  */
 class UnitSelection {

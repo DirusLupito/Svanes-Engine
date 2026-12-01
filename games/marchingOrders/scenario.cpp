@@ -1,6 +1,7 @@
 #include "scenario.hpp"
 
 #include "supply_system.hpp"
+#include "transport_system.hpp"
 #include "units/nuclear_missile.hpp"
 #include "utils/influence_map.hpp"
 
@@ -13,6 +14,7 @@
 #include <functional>
 #include <limits>
 #include <queue>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -37,8 +39,9 @@ constexpr float kTerritoryCaptureRate = 10.0F;
 constexpr float kMaxTerritory = 100.0F;
 
 // Bytes occupied by one unit's record.
-constexpr std::size_t kUnitRecordBytes =
-    2 * sizeof(std::uint32_t) + 5 * sizeof(float) + sizeof(UnitType);
+constexpr std::size_t kUnitRecordBytes = 3 * sizeof(std::uint32_t) +
+                                         5 * sizeof(float) + sizeof(UnitType) +
+                                         sizeof(std::uint8_t);
 
 // Bytes occupied by one control cell's ownership record in a snapshot.
 constexpr std::size_t kTerritoryRecordBytes =
@@ -228,6 +231,7 @@ struct NuclearBlast {
  * FIELDS:
  * - world contains the units' movement and physics components.
  * - supply caches land connections to friendly cities.
+ * - transport carries land units across the sea on ships.
  * - teams holds each team's control state, keyed by team ID.
  * - tics_until_stamp counts the simulation tics before influence is rebuilt.
  *   It starts at zero so the first simulation step includes a stamp pass.
@@ -240,6 +244,7 @@ struct NuclearBlast {
 struct Scenario::Simulation {
     svanes::Registry &world;
     SupplySystem supply;
+    TransportSystem transport;
     std::map<std::uint32_t, TeamControl> teams;
     svanes::TicCount tics_until_stamp = 0;
     svanes::TicCount territory_elapsed_tics = 0;
@@ -400,8 +405,8 @@ Scenario::Scenario(const Terrain &terrain, svanes::Registry &world,
                    std::vector<City> cities)
     : Scenario(terrain) {
     this->cities = std::move(cities);
-    simulation =
-        std::make_unique<Simulation>(world, SupplySystem{terrain, control});
+    simulation = std::make_unique<Simulation>(
+        world, SupplySystem{terrain, control}, TransportSystem{world, *this});
 }
 
 Scenario::~Scenario() {
@@ -510,6 +515,9 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
     } catch (...) {
         world.DestroyEntity(id);
         throw;
+    }
+    if (type == UnitType::Ship) {
+        server.transport.AddShip(id);
     }
     return id;
 }
@@ -629,14 +637,20 @@ void Scenario::AdvanceNuclearBlasts(svanes::TicCount elapsed_tics) {
         const float radius = kNuclearBlastRadius *
                              static_cast<float>(blast.elapsed) /
                              kNuclearBlastExpansion;
-        for (auto unit = units.begin(); unit != units.end();) {
-            const auto &[id, state] = *unit++;
+
+        // Collect the victims first, since removing a ship also removes its
+        // cargo from the roster.
+        std::vector<svanes::Entity> destroyed;
+        for (const auto &[id, state] : units) {
             const float dx = state.transform.x - blast.position.x;
             const float dy = state.transform.y - blast.position.y;
             // Compare squared distances to avoid a square root per unit.
             if (dx * dx + dy * dy <= radius * radius) {
-                RemoveUnit(id);
+                destroyed.push_back(id);
             }
+        }
+        for (const auto id : destroyed) {
+            RemoveUnit(id);
         }
         return blast.elapsed == kNuclearBlastExpansion;
     });
@@ -654,28 +668,39 @@ bool Scenario::HasActiveNuclearMissilesOrBlasts() const {
 void Scenario::RemoveUnit(svanes::Entity id) {
     auto &server = GetSimulation();
     server.missile_targets.erase(id);
-    if (units.erase(id) != 0) {
-        server.world.DestroyEntity(id);
+    if (!units.contains(id)) {
+        return;
+    }
+    const auto cargo = server.transport.RemoveUnit(id);
+    units.erase(id);
+    server.world.DestroyEntity(id);
+    if (cargo) {
+        RemoveUnit(*cargo);
     }
 }
 
 bool Scenario::MoveUnit(const MoveOrder &order) {
-    auto &world = GetSimulation().world;
-    if (!world.HasComponent<Unit>(order.unit)) {
+    auto &server = GetSimulation();
+    if (!server.world.HasComponent<Unit>(order.unit)) {
         return false;
     }
-
-    world.GetComponent<Unit>(order.unit)
-        .SetDestination(world, order.destination);
+    server.transport.MoveUnit(order.unit, order.destination);
     return true;
 }
 
 bool Scenario::PursueUnit(const PursueOrder &order) {
-    auto &world = GetSimulation().world;
+    auto &server = GetSimulation();
+    auto &world = server.world;
     if (!world.HasComponent<Unit>(order.unit)) {
         return false;
     }
-    world.GetComponent<Unit>(order.unit).SetPursuit(world, order.target);
+    auto &unit = world.GetComponent<Unit>(order.unit);
+    if (unit.GetCarrier() || unit.GetType() == UnitType::Ship) {
+        throw std::invalid_argument(
+            "Ships and units aboard them cannot pursue enemies.");
+    }
+    unit.SetPursuit(world, order.target);
+    server.transport.CancelRequest(order.unit);
     return true;
 }
 
@@ -688,7 +713,7 @@ std::vector<svanes::Entity> Scenario::UpdateUnitMovement() {
             continue;
         }
         auto &unit = world.GetComponent<Unit>(id);
-        if (unit.GetCurrentHealth() <= 0.0F) {
+        if (unit.GetCurrentHealth() <= 0.0F || unit.GetCarrier()) {
             continue;
         }
         unit.PhysicsUpdate(world);
@@ -704,6 +729,9 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
 
     // Income goes to the owners at the start of the step, before captures.
     economy.Advance(cities, delta_tics);
+
+    // Board and land units using the positions accepted after movement.
+    server.transport.Update(delta_tics);
 
     // Fade influence once per step and check whether a stamp is due.
     for (auto &[team, state] : server.teams) {
@@ -737,7 +765,7 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
             continue;
         }
         auto &unit = server.world.GetComponent<Unit>(id);
-        if (unit.GetCurrentHealth() <= 0.0F) {
+        if (unit.GetCurrentHealth() <= 0.0F || unit.GetCarrier()) {
             continue;
         }
         const auto &pose = server.world.GetComponent<svanes::Transform>(id);
@@ -754,8 +782,12 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
     }
     // Combat uses the accepted positions of all units for this step.
     for (auto &[id, state] : units) {
-        if (state.type != UnitType::NuclearMissile) {
-            server.world.GetComponent<Unit>(id).UpdateCombat(server.world);
+        if (state.type == UnitType::NuclearMissile) {
+            continue;
+        }
+        auto &unit = server.world.GetComponent<Unit>(id);
+        if (!unit.GetCarrier()) {
+            unit.UpdateCombat(server.world);
         }
     }
 
@@ -774,8 +806,16 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
             continue;
         }
         auto &state = it->second;
-        unit.UpdateMorale(server.world);
-        state.transform = server.world.GetComponent<svanes::Transform>(id);
+        state.carrier = unit.GetCarrier();
+        auto &pose = server.world.GetComponent<svanes::Transform>(id);
+        if (state.carrier) {
+            // Cargo rides at its ship's position, and its morale holds
+            // until it lands.
+            pose = server.world.GetComponent<svanes::Transform>(*state.carrier);
+        } else {
+            unit.UpdateMorale(server.world);
+        }
+        state.transform = pose;
         state.current_health = unit.GetCurrentHealth();
         state.morale = unit.GetMorale(server.world);
         ++it;
@@ -831,6 +871,9 @@ void Scenario::UpdateSupply() {
             continue;
         }
         auto &unit = server.world.GetComponent<Unit>(id);
+        if (unit.GetCarrier()) {
+            continue;
+        }
         const auto &pose = server.world.GetComponent<svanes::Transform>(id);
         unit.SetSupplied(IsSupplied(state.team, {pose.x, pose.y}));
         state.morale = unit.GetMorale(server.world);
@@ -907,6 +950,8 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
         writer.WriteUint8(static_cast<std::uint8_t>(state.type));
         writer.WriteFloat32(state.current_health);
         writer.WriteFloat32(state.morale);
+        writer.WriteBool(state.carrier.has_value());
+        writer.WriteUint32(state.carrier.value_or(0));
     }
 
     for (const auto &ownership : territory_owners) {
@@ -991,6 +1036,12 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
         const auto type = ReadUnitType(reader);
         const auto current_health = reader.ReadFloat32();
         const auto morale = reader.ReadFloat32();
+        const bool aboard = reader.ReadBool();
+        const auto carrier = reader.ReadUint32();
+        if (!aboard && carrier != 0) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains an invalid unit carrier.");
+        }
         if (!std::isfinite(transform.x) || !std::isfinite(transform.y) ||
             !std::isfinite(transform.rotation)) {
             throw std::invalid_argument(
@@ -1003,14 +1054,33 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
         }
 
         if (!received
-                 .emplace(id, UnitState{.transform = transform,
-                                        .team = team,
-                                        .type = type,
-                                        .current_health = current_health,
-                                        .morale = morale})
+                 .emplace(id,
+                          UnitState{.transform = transform,
+                                    .team = team,
+                                    .type = type,
+                                    .current_health = current_health,
+                                    .morale = morale,
+                                    .carrier = aboard ? std::optional{carrier}
+                                                      : std::nullopt})
                  .second) {
             throw std::invalid_argument(
                 "Scenario snapshot contains a duplicate unit ID.");
+        }
+    }
+
+    // Each carrier must be a ship of the cargo's team carrying nothing else.
+    std::set<svanes::Entity> carriers;
+    for (const auto &[id, unit] : received) {
+        if (!unit.carrier) {
+            continue;
+        }
+        const auto ship = received.find(*unit.carrier);
+        if (ship == received.end() || ship->second.type != UnitType::Ship ||
+            ship->second.team != unit.team || ship->second.carrier ||
+            unit.type == UnitType::Ship ||
+            !carriers.insert(*unit.carrier).second) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains invalid ship cargo.");
         }
     }
 

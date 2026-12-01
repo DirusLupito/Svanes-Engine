@@ -136,6 +136,19 @@ public:
      */
     std::optional<std::size_t> CoastAt(std::int32_t x, std::int32_t y) const;
 
+    /**
+     * Reports whether a path of the same kind of cell, stepping across cell
+     * edges, joins two terrain cells.
+     *
+     * @param from The first cell.
+     * @param to The second cell.
+     *
+     * @return True if both cells belong to the same connected region.
+     *
+     * @throws std::out_of_range if either cell is outside the grid.
+     */
+    bool AreConnected(TerrainCell from, TerrainCell to) const;
+
 private:
     /**
      * Loads the map's elevations and water mask, then finds its main sea and

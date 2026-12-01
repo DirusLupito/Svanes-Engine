@@ -13,7 +13,6 @@
 #include <array>
 #include <cmath>
 #include <string>
-#include <type_traits>
 #include <utility>
 
 namespace marching_orders {
@@ -49,49 +48,6 @@ static float FirstProductionRowOffset(BuildingType type) {
 static bool Contains(svanes::Rectangle2D bounds, svanes::Vector2D point) {
     return std::abs(point.x - bounds.x) <= bounds.width * 0.5F &&
            std::abs(point.y - bounds.y) <= bounds.height * 0.5F;
-}
-
-template <typename Shape> static Shape ScaleShape(Shape shape, float scale) {
-    if constexpr (std::is_same_v<Shape, svanes::CompositeShape2D>) {
-        for (auto &part : shape.parts) {
-            part.transform.x *= scale;
-            part.transform.y *= scale;
-            part.shape = std::visit(
-                [scale](auto primitive) -> svanes::Primitive2D {
-                    return ScaleShape(std::move(primitive), scale);
-                },
-                part.shape);
-        }
-    } else if constexpr (std::is_same_v<Shape, svanes::ConvexPolygon2D>) {
-        auto vertices = shape.Vertices();
-        for (auto &vertex : vertices) {
-            vertex *= scale;
-        }
-        shape = svanes::ConvexPolygon2D{std::move(vertices)};
-    } else if constexpr (std::is_same_v<Shape, svanes::Triangle2D>) {
-        for (auto &vertex : shape.vertices) {
-            vertex *= scale;
-        }
-    } else {
-        shape.x *= scale;
-        shape.y *= scale;
-        if constexpr (std::is_same_v<Shape, svanes::Circle2D>) {
-            shape.radius *= scale;
-        } else {
-            shape.width *= scale;
-            shape.height *= scale;
-        }
-    }
-    return shape;
-}
-
-static svanes::Geometry2D ScaleGeometry(const svanes::Geometry2D &geometry,
-                                        float scale) {
-    return std::visit(
-        [scale](const auto &shape) -> svanes::Geometry2D {
-            return ScaleShape(shape, scale);
-        },
-        geometry);
 }
 
 void BuildingMenu::Close(svanes::Registry &world) {

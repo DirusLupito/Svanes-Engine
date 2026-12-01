@@ -226,6 +226,8 @@ struct TargetSiloOrder {
  * - current_health is the unit's remaining health in health points.
  * - morale is the unit's effective morale after modifiers, on a scale from
  *   0 to 100.
+ * - carrier is the ship carrying the unit, or empty while it is on the map.
+ *   Cargo shares its ship's transform.
  */
 struct UnitState {
     svanes::Transform transform;
@@ -233,6 +235,7 @@ struct UnitState {
     UnitType type;
     float current_health;
     float morale;
+    std::optional<svanes::Entity> carrier;
 };
 
 /**

@@ -30,6 +30,12 @@ constexpr std::uint8_t kSelectionOutlineAlpha = 179;
 // Draw order of the selection box fill, above the unit symbols and bars.
 constexpr std::int32_t kSelectionBoxZOrder = 12;
 
+bool CanSelectUnit(const UnitState &unit, std::uint32_t team) {
+    // Nukes cannot be ordered, and cargo is hidden aboard its ship.
+    return unit.team == team && unit.type != UnitType::NuclearMissile &&
+           !unit.carrier;
+}
+
 void UnitSelection::Initialize(svanes::Registry &world) {
     box_fill = world.CreateEntity();
     box_outline = world.CreateEntity();
@@ -47,9 +53,7 @@ void UnitSelection::Prune(svanes::Registry &world,
                           std::uint32_t team) {
     std::erase_if(selected_units, [&](svanes::Entity id) {
         const auto unit = units.find(id);
-        // Nukes cannot be selected or issued unit movement orders.
-        if (unit != units.end() && unit->second.team == team &&
-            unit->second.type != UnitType::NuclearMissile) {
+        if (unit != units.end() && CanSelectUnit(unit->second, team)) {
             return false;
         }
         if (const auto image = images.find(id); image != images.end()) {
@@ -130,7 +134,7 @@ void UnitSelection::Update(const svanes::ClientFrameContext &context,
     std::vector<svanes::Entity> selection;
     if (drag.dragging) {
         for (const auto &[id, unit] : units) {
-            if (unit.team == team && unit.type != UnitType::NuclearMissile &&
+            if (CanSelectUnit(unit, team) &&
                 std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
                 std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {
                 selection.push_back(id);
@@ -139,7 +143,7 @@ void UnitSelection::Update(const svanes::ClientFrameContext &context,
     } else {
         for (const auto &[id, image] : images) {
             const auto &unit = units.at(id);
-            if (unit.team != team || unit.type == UnitType::NuclearMissile ||
+            if (!CanSelectUnit(unit, team) ||
                 !image.Contains(context.world, position)) {
                 continue;
             }
@@ -194,7 +198,7 @@ void UnitSelection::SelectInView(
     const auto bounds = context.camera.ScreenToWorld(context.camera.Viewport());
     std::vector<svanes::Entity> matching_units;
     for (const auto &[id, unit] : units) {
-        if (unit.team == team && unit.type != UnitType::NuclearMissile &&
+        if (CanSelectUnit(unit, team) &&
             allowed_types.test(std::to_underlying(unit.type)) &&
             std::abs(unit.transform.x - bounds.x) <= bounds.width * 0.5F &&
             std::abs(unit.transform.y - bounds.y) <= bounds.height * 0.5F) {

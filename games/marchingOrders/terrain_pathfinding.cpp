@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <queue>
 #include <tuple>
 
@@ -36,6 +37,35 @@ struct PathRecord {
 
 // Estimated total distance, remaining distance to break ties, and cell index.
 using SearchEntry = std::tuple<std::int32_t, std::int32_t, std::size_t>;
+
+/**
+ * Identifies how far a transport route has progressed across the sea.
+ *
+ * MEMBERS:
+ * - BeforeSea is on land, before the unit boards.
+ * - AtSea is aboard the ship in the main sea.
+ * - AfterSea is on land, after the unit lands.
+ */
+enum class TransportPhase : std::uint8_t { BeforeSea, AtSea, AfterSea };
+
+// Number of phases a transport route passes through.
+constexpr std::size_t kTransportPhases = 3;
+
+/**
+ * Stores the fastest known transport route to a cell in one phase.
+ *
+ * FIELDS:
+ * - time is the travel time from the start in seconds, or infinity if the
+ *   search has yet to reach the state.
+ * - previous is the search state preceding this one on that route.
+ */
+struct TransportRecord {
+    float time = std::numeric_limits<float>::infinity();
+    std::uint32_t previous = 0;
+};
+
+// Estimated total time, time so far, and search state.
+using TransportEntry = std::tuple<float, float, std::size_t>;
 
 } // namespace
 
@@ -141,6 +171,131 @@ FindTerrainPath(const Terrain &terrain, svanes::Vector2D from,
     path.resize(kept);
     std::ranges::reverse(path);
     return path;
+}
+
+std::optional<TransportRoute>
+FindTransportRoute(const Terrain &terrain, svanes::Vector2D from,
+                   svanes::Vector2D to, float land_speed, float sea_speed,
+                   const TerrainCellEntry &can_enter) {
+    const auto start = terrain.CellAt(from);
+    const auto goal = terrain.CellAt(to);
+    if (!start || !goal || terrain.IsWaterAt(goal->first, goal->second)) {
+        return std::nullopt;
+    }
+    const bool start_at_sea = terrain.IsSeaAt(start->first, start->second);
+    if (terrain.IsWaterAt(start->first, start->second) && !start_at_sea) {
+        return std::nullopt;
+    }
+
+    const auto width = terrain.Width();
+    const auto height = terrain.Height();
+    const auto cells = static_cast<std::size_t>(width) * height;
+    const auto state_of = [&](TransportPhase phase, std::int32_t x,
+                              std::int32_t y) {
+        return static_cast<std::size_t>(phase) * cells +
+               static_cast<std::size_t>(y) * width + x;
+    };
+    const auto phase_of = [&](std::size_t state) {
+        return static_cast<TransportPhase>(state / cells);
+    };
+    const auto center_of = [&](std::size_t state) {
+        const auto cell = state % cells;
+        return svanes::Vector2D{
+            static_cast<float>(cell % width) + 0.5F - width * 0.5F,
+            static_cast<float>(cell / width) + 0.5F - height * 0.5F};
+    };
+    const float land_step = 1.0F / land_speed;
+    const float sea_step = 1.0F / sea_speed;
+
+    // Every step takes at least the faster of the two step times, so the
+    // Manhattan distance at that pace never overestimates.
+    const float fastest_step = std::min(land_step, sea_step);
+    const auto heuristic = [&](std::int32_t x, std::int32_t y) {
+        return fastest_step * static_cast<float>(std::abs(x - goal->first) +
+                                                 std::abs(y - goal->second));
+    };
+
+    const auto start_state = state_of(start_at_sea ? TransportPhase::AtSea
+                                                   : TransportPhase::BeforeSea,
+                                      start->first, start->second);
+    const auto goal_state =
+        state_of(TransportPhase::AfterSea, goal->first, goal->second);
+    std::vector<TransportRecord> records(kTransportPhases * cells);
+    std::priority_queue<TransportEntry, std::vector<TransportEntry>,
+                        std::greater<>>
+        frontier;
+    records[start_state].time = 0.0F;
+    frontier.emplace(heuristic(start->first, start->second), 0.0F, start_state);
+
+    while (!frontier.empty()) {
+        const auto [estimate, time, state] = frontier.top();
+        frontier.pop();
+
+        // A faster route can supersede an entry already in the queue.
+        if (time != records[state].time) {
+            continue;
+        }
+        if (state == goal_state) {
+            break;
+        }
+
+        const auto phase = phase_of(state);
+        const auto x = static_cast<std::int32_t>(state % cells % width);
+        const auto y = static_cast<std::int32_t>(state % cells / width);
+        for (const auto &[dx, dy] : kNeighbors) {
+            const auto next_x = x + dx;
+            const auto next_y = y + dy;
+            if (next_x < 0 || next_x >= width || next_y < 0 ||
+                next_y >= height) {
+                continue;
+            }
+            const bool water = terrain.IsWaterAt(next_x, next_y);
+            if (water && (!terrain.IsSeaAt(next_x, next_y) ||
+                          phase == TransportPhase::AfterSea)) {
+                continue;
+            }
+            if (!water && phase == TransportPhase::BeforeSea && can_enter &&
+                !can_enter({x, y}, {next_x, next_y})) {
+                continue;
+            }
+
+            auto next_phase = phase;
+            if (water && phase == TransportPhase::BeforeSea) {
+                next_phase = TransportPhase::AtSea;
+            } else if (!water && phase == TransportPhase::AtSea) {
+                next_phase = TransportPhase::AfterSea;
+            }
+            const auto next = state_of(next_phase, next_x, next_y);
+            const float next_time = time + (water ? sea_step : land_step);
+            if (next_time < records[next].time) {
+                records[next] = {next_time, static_cast<std::uint32_t>(state)};
+                frontier.emplace(next_time + heuristic(next_x, next_y),
+                                 next_time, next);
+            }
+        }
+    }
+
+    if (records[goal_state].time == std::numeric_limits<float>::infinity()) {
+        return std::nullopt;
+    }
+
+    // Walk back from the goal and record the cells on either side of each
+    // change of phase.
+    TransportRoute route{.pickup = from, .embark = from};
+    for (auto state = goal_state; state != start_state;
+         state = records[state].previous) {
+        const std::size_t previous = records[state].previous;
+        if (phase_of(previous) == TransportPhase::BeforeSea &&
+            phase_of(state) == TransportPhase::AtSea) {
+            route.pickup = center_of(previous);
+            route.embark = center_of(state);
+        } else if (phase_of(previous) == TransportPhase::AtSea &&
+                   phase_of(state) == TransportPhase::AfterSea) {
+            route.disembark = center_of(previous);
+            route.dropoff = center_of(state);
+        }
+    }
+    return route;
 }
 
 } // namespace marching_orders

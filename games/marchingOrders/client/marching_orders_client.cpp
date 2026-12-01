@@ -223,18 +223,32 @@ void MarchingOrdersClient::UpdateScenarioView(svanes::Registry &world) {
     const auto is_visible = [&](svanes::Entity id, const UnitState &unit) {
         return unit.team == client_id || fog_view.visible_enemies.contains(id);
     };
-    std::erase_if(unit_images, [&](const auto &entry) {
-        const auto unit = units.find(entry.first);
-        if (unit != units.end() && is_visible(unit->first, unit->second)) {
-            return false;
-        }
-        entry.second.Remove(world);
-        return true;
-    });
+    // A unit's image is replaced when it boards or leaves a ship.
+    const auto prune_images = [&](std::map<svanes::Entity, UnitImage> &images,
+                                  bool cargo) {
+        std::erase_if(images, [&](const auto &entry) {
+            const auto unit = units.find(entry.first);
+            if (unit != units.end() &&
+                unit->second.carrier.has_value() == cargo &&
+                is_visible(unit->first, unit->second)) {
+                return false;
+            }
+            entry.second.Remove(world);
+            return true;
+        });
+    };
+    prune_images(unit_images, false);
+    prune_images(cargo_images, true);
     selection.Prune(world, units, unit_images, client_id);
 
     for (const auto &[id, state] : units) {
         if (!is_visible(id, state)) {
+            continue;
+        }
+        if (state.carrier) {
+            cargo_images
+                .try_emplace(id, world, state.type, TeamColor(state.team), true)
+                .first->second.SetPose(world, state.transform);
             continue;
         }
         auto image =

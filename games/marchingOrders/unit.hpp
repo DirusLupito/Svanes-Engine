@@ -22,6 +22,9 @@ class Scenario;
 // Distance in world units at which a unit holds its ordered position.
 inline constexpr float kUnitMoveEpsilon = 0.5F;
 
+// Radius of the inner circle used for teleport-based spacing, in world units.
+inline constexpr float kUnitBodyRadius = 5.0F;
+
 /**
  * Identifies the kind of unit on the map.
  *
@@ -164,7 +167,7 @@ public:
      * @param target The enemy's entity ID.
      *
      * @throws std::invalid_argument if this unit is dead or the target is
-     * missing, dead, on the same team, or a ship.
+     * missing, dead, on the same team, a ship, or aboard a ship.
      */
     void SetPursuit(svanes::Registry &world, svanes::Entity target);
 
@@ -263,6 +266,34 @@ public:
      * @return This unit's team ID.
      */
     std::uint32_t GetTeam() const;
+
+    /**
+     * Takes the unit aboard a ship. It stops moving and fighting and its
+     * orders are cleared until it disembarks.
+     *
+     * @param world The registry containing the unit.
+     * @param ship The entity ID of the ship carrying the unit.
+     */
+    void Board(svanes::Registry &world, svanes::Entity ship);
+
+    /**
+     * Puts the unit back on the map from the ship carrying it. It holds the
+     * position until it receives a new order.
+     *
+     * @param world The registry containing the unit.
+     * @param position The landing point in world coordinates.
+     *
+     * @throws std::invalid_argument if the unit is not aboard a ship or the
+     * unit cannot occupy the landing point.
+     */
+    void Disembark(svanes::Registry &world, svanes::Vector2D position);
+
+    /**
+     * Identifies the ship carrying this unit.
+     *
+     * @return The ship's entity ID, or empty while the unit is on the map.
+     */
+    std::optional<svanes::Entity> GetCarrier() const;
 
 private:
     /**
@@ -378,6 +409,9 @@ private:
 
     // Whether the unit's current position has a friendly supply connection.
     bool supplied = false;
+
+    // The ship carrying this unit, or empty while the unit is on the map.
+    std::optional<svanes::Entity> carrier;
 
     // Elapsed unit tics toward the recovery delay and next recovery tick.
     svanes::TicCount morale_recovery_tics = 0;

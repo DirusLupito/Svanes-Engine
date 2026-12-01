@@ -71,6 +71,16 @@ UnitVisual::Layer CreateUnitMarking(svanes::Geometry2D geometry);
 svanes::GeometryPart2D CreateUnitDiagonal();
 
 /**
+ * Scales a shape about its local origin.
+ *
+ * @param geometry The shape to scale.
+ * @param scale The factor applied to positions and sizes.
+ * @return The scaled shape.
+ */
+svanes::Geometry2D ScaleGeometry(const svanes::Geometry2D &geometry,
+                                 float scale);
+
+/**
  * Represents a unit on the client's map.
  */
 class UnitImage {
@@ -82,10 +92,13 @@ public:
      * @param world The registry that holds the symbol.
      * @param type The kind of unit shown on the map.
      * @param color The team's color inside the symbol.
+     * @param cargo Whether the unit is aboard a ship. Cargo is drawn
+     * smaller, over its ship, without status bars.
      *
      * @throws std::invalid_argument if the type is unknown.
      */
-    UnitImage(svanes::Registry &world, UnitType type, svanes::Color color);
+    UnitImage(svanes::Registry &world, UnitType type, svanes::Color color,
+              bool cargo = false);
 
     /**
      * Positions the image according to the unit's pose.

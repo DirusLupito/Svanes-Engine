@@ -320,9 +320,11 @@ void MarchingOrdersServer::PhysicsUpdate(
             // Check for surviving players to determine if the match should end.
             std::set<svanes::ClientId> surviving;
             for (const auto &[id, unit] : scenario->GetUnits()) {
-                // In-flight nukes do not keep a team alive by themselves.
+                // In-flight nukes and ships do not keep a team alive by
+                // themselves. A ship's cargo still does.
                 if (unit.current_health > 0.0F &&
-                    unit.type != UnitType::NuclearMissile) {
+                    unit.type != UnitType::NuclearMissile &&
+                    unit.type != UnitType::Ship) {
                     surviving.insert(unit.team);
                 }
             }

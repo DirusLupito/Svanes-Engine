@@ -21,7 +21,7 @@ void Unit::SetPursuit(svanes::Registry &world, svanes::Entity target) {
     }
     const auto &enemy = world.GetComponent<Unit>(target);
     if (enemy.team == team || enemy.current_health <= 0.0F ||
-        enemy.type == UnitType::Ship) {
+        enemy.type == UnitType::Ship || enemy.carrier) {
         throw std::invalid_argument(
             "Pursuit requires a living enemy target that can be attacked.");
     }
@@ -45,7 +45,7 @@ void Unit::UpdateDirectCombat(svanes::Registry &world) {
         }
         const auto &other = world.GetComponent<Unit>(candidate);
         if (other.team == team || other.current_health <= 0.0F ||
-            other.type == UnitType::Ship) {
+            other.type == UnitType::Ship || other.carrier) {
             return std::numeric_limits<float>::infinity();
         }
         const auto &other_pose =
