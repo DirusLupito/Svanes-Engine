@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <variant>
 
@@ -29,6 +30,35 @@ static std::int32_t ZOrderOf(const Registry &world, Entity entity) {
     }
 
     return world.GetComponent<ZOrder>(entity).value;
+}
+
+/**
+ * Sets the render queue's clip rectangle to an entity's ClipRect, converted to
+ * screen coordinates. The ClipRect component is optional, so an entity without
+ * one is drawn without a clip rectangle.
+ *
+ * @param world The registry containing all entities and their components.
+ * @param entity The entity about to be submitted.
+ * @param render_queue The render queue whose clip rectangle is set.
+ * @param camera The camera used to convert world coordinates to screen
+ * coordinates.
+ *
+ * @return False if the entity's ClipRect is entirely outside the rendering
+ * output, so nothing of the entity can be seen, and true otherwise.
+ */
+static bool SetClipFor(const Registry &world, Entity entity,
+                       RenderQueue &render_queue, const Camera2D &camera) {
+    if (!world.HasComponent<ClipRect>(entity)) {
+        render_queue.SetClip(std::nullopt);
+        return true;
+    }
+    const auto area = camera.PrepareForRendering(
+        Transform{}, world.GetComponent<ClipRect>(entity).area);
+    if (!area) {
+        return false;
+    }
+    render_queue.SetClip(*area);
+    return true;
 }
 
 /**
@@ -185,6 +215,9 @@ void SubmitShapes(const Registry &world, RenderQueue &render_queue,
     world.ForEach<Transform, SolidShape>([&](Entity entity,
                                              const Transform &transform,
                                              const SolidShape &visual) {
+        if (!SetClipFor(world, entity, render_queue, camera)) {
+            return;
+        }
         const std::int32_t z_order = ZOrderOf(world, entity);
 
         // std::visit calls a function with whichever value a std::variant
@@ -198,6 +231,7 @@ void SubmitShapes(const Registry &world, RenderQueue &render_queue,
             },
             visual.geometry);
     });
+    render_queue.SetClip(std::nullopt);
 }
 
 void SubmitRadialGradients(const Registry &world, RenderQueue &render_queue,
@@ -205,6 +239,9 @@ void SubmitRadialGradients(const Registry &world, RenderQueue &render_queue,
     world.ForEach<Transform, RadialGradient2D>(
         [&](Entity entity, const Transform &transform,
             const RadialGradient2D &gradient) {
+            if (!SetClipFor(world, entity, render_queue, camera)) {
+                return;
+            }
             const auto destination =
                 camera.PrepareForRendering(transform, gradient.geometry);
             if (!destination) {
@@ -215,12 +252,16 @@ void SubmitRadialGradients(const Registry &world, RenderQueue &render_queue,
                 *destination, gradient.center_color, gradient.edge_color,
                 ZOrderOf(world, entity), gradient.blend_mode);
         });
+    render_queue.SetClip(std::nullopt);
 }
 
 void SubmitSprites(const Registry &world, RenderQueue &render_queue,
                    const Camera2D &camera) {
     world.ForEach<Transform, Sprite>(
         [&](Entity entity, const Transform &transform, const Sprite &sprite) {
+            if (!SetClipFor(world, entity, render_queue, camera)) {
+                return;
+            }
             const auto destination =
                 camera.PrepareForRendering(transform, sprite.geometry);
             if (!destination) {
@@ -238,6 +279,7 @@ void SubmitSprites(const Registry &world, RenderQueue &render_queue,
                                          sprite.blend_mode);
             }
         });
+    render_queue.SetClip(std::nullopt);
 }
 
 void SubmitTileMaps(const Registry &world, RenderQueue &render_queue,
@@ -263,6 +305,9 @@ void SubmitTileMaps(const Registry &world, RenderQueue &render_queue,
         const std::uint64_t atlas_tile_count =
             static_cast<std::uint64_t>(tile_map.atlas_columns) *
             tile_map.atlas_rows;
+        if (!SetClipFor(world, entity, render_queue, camera)) {
+            return;
+        }
         const std::int32_t z_order = ZOrderOf(world, entity);
 
         // Loop through and render each tile in the tilemap
@@ -318,6 +363,7 @@ void SubmitTileMaps(const Registry &world, RenderQueue &render_queue,
             }
         }
     });
+    render_queue.SetClip(std::nullopt);
 }
 
 } // namespace svanes

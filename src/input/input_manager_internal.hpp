@@ -24,7 +24,7 @@ class InputManagerInternal final {
 public:
     /**
      * Registers callbacks that update the input manager when the event
-     * manager delivers key, mouse button, and mouse movement events.
+     * manager delivers keyboard and mouse input events.
      * Call once for the input manager associated with this event manager.
      *
      * @param input The input manager to update. It must remain alive and at
@@ -41,16 +41,19 @@ public:
      * Prepares the InputManager for a new frame.
      * Saves the current key and mouse button states as the previous states,
      * so the manager can detect presses and releases after polling. Resets
-     * this frame's mouse movement to (0, 0).
+     * this frame's mouse and wheel movement to (0, 0).
      *
      * @param input The InputManager instance to prepare for the new frame.
+     * @param sampleTics The time of this poll in elapsed microseconds.
      */
-    static void BeginFrame(InputManager &input);
+    static void BeginFrame(InputManager &input, TicCount sampleTics);
 
     /**
      * Reads the keyboard and mouse state from SDL and queues input events
      * for changes since the last handled input. Losing keyboard focus queues
      * releases for any keys and buttons that are still held down.
+     * Mouse wheel movement comes from the SDL event queue.
+     *
      * Call once per frame after BeginFrame, on the main thread, then dispatch
      * the queued events before the game reads input.
      *
@@ -58,6 +61,8 @@ public:
      * state. Polling does not change it.
      * @param events The event manager that receives the input events.
      * @param window The window receiving input.
+     *
+     * @throws std::runtime_error if SDL cannot read its wheel events.
      */
     static void Poll(const InputManager &input, EventManager &events,
                      SDL_Window *window);

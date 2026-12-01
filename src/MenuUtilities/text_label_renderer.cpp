@@ -11,7 +11,9 @@
 
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace svanes::internal {
@@ -29,10 +31,18 @@ TextLabelRenderer::Prepare(Entity entity, const TextLabel &label) {
         const auto &cached = found->second;
 
         // Sure we found the label according to the entity, but is it the same
-        // label? If the text or font has changed, we need to redo it.
-        if (cached.text == label.text && cached.font.id == label.font.id) {
+        // label? If the text, font, or wrap width has changed, we need to redo
+        // it.
+        if (cached.text == label.text && cached.font.id == label.font.id &&
+            cached.wrap_width == label.wrap_width) {
             return cached;
         }
+    }
+
+    if (label.wrap_width < 0) {
+        throw std::invalid_argument("Text label wrap width must not be "
+                                    "negative, but was " +
+                                    std::to_string(label.wrap_width) + ".");
     }
 
     // We use white text because we can tint it to any color we want when
@@ -46,7 +56,7 @@ TextLabelRenderer::Prepare(Entity entity, const TextLabel &label) {
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface{
         TTF_RenderText_Blended_Wrapped(
             FontManagerInternal::Resolve(fonts, label.font), label.text.c_str(),
-            label.text.size(), color, 0),
+            label.text.size(), color, label.wrap_width),
         SDL_DestroySurface};
 
     if (!surface) {
@@ -55,10 +65,13 @@ TextLabelRenderer::Prepare(Entity entity, const TextLabel &label) {
     }
 
     CachedLabel replacementOrNewLabel{
-        label.text, label.font,
+        label.text,
+        label.font,
+        label.wrap_width,
         OwnedTexture{textures, TextureManagerInternal::CreateFromSurface(
                                    textures, surface.get())},
-        surface->w, surface->h};
+        surface->w,
+        surface->h};
 
     return labels.insert_or_assign(entity, std::move(replacementOrNewLabel))
         .first->second;
@@ -143,12 +156,21 @@ void TextLabelRenderer::Submit(const Registry &world, RenderQueue &queue,
         // Subtracting xAlignment times the width and yAlignment times the
         // height accounts for how far the anchor is from the text's top-left
         // corner. Rectangle2D still receives the resulting center position.
+        const float viewport_left = viewport.x - viewport.width * 0.5F;
+        const float viewport_top = viewport.y - viewport.height * 0.5F;
         const Rectangle2D destination{
-            viewport.x - viewport.width * 0.5F + label.position.x +
-                (0.5F - xAlignment) * width,
-            viewport.y - viewport.height * 0.5F + label.position.y +
-                (0.5F - yAlignment) * height,
+            viewport_left + label.position.x + (0.5F - xAlignment) * width,
+            viewport_top + label.position.y + (0.5F - yAlignment) * height,
             width, height};
+
+        if (world.HasComponent<ClipRect>(entity)) {
+            Rectangle2D area = world.GetComponent<ClipRect>(entity).area;
+            area.x += viewport_left;
+            area.y += viewport_top;
+            queue.SetClip(area);
+        } else {
+            queue.SetClip(std::nullopt);
+        }
 
         const std::int32_t z_order =
             world.HasComponent<ZOrder>(entity)
@@ -158,6 +180,7 @@ void TextLabelRenderer::Submit(const Registry &world, RenderQueue &queue,
         queue.DrawTexture(cached.texture.GetHandle(), destination, 0.0F,
                           z_order, BlendMode::Alpha, label.color);
     });
+    queue.SetClip(std::nullopt);
 }
 
 } // namespace svanes::internal

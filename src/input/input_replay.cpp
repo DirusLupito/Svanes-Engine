@@ -59,6 +59,22 @@ void ReplaySession::RegisterInputEvents() {
             return std::make_unique<MouseMotionInputEvent>(Vector2D{x, y},
                                                            Vector2D{dx, dy});
         });
+
+    // Mouse wheel input
+    RegisterEvent<MouseWheelInputEvent>(
+        [](MessageWriter &writer, const MouseWheelInputEvent &event) {
+            writer.WriteFloat32(event.delta.x);
+            writer.WriteFloat32(event.delta.y);
+        },
+        [](MessageReader &reader) {
+            const auto x = reader.ReadFloat32();
+            const auto y = reader.ReadFloat32();
+            if (!std::isfinite(x) || !std::isfinite(y)) {
+                throw std::invalid_argument(
+                    "Invalid replay mouse wheel movement.");
+            }
+            return std::make_unique<MouseWheelInputEvent>(Vector2D{x, y});
+        });
 }
 
 } // namespace svanes

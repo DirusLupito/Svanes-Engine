@@ -1,0 +1,94 @@
+add_executable(svanes_game_ghqcxx
+    client_main.cpp
+    ghqcxx_client.cpp
+    ghqcxx_client.hpp
+    ClientRole.cpp
+    ClientRole.hpp
+    events/ClientPacketReceivedEvent.cpp
+    events/ClientPacketReceivedEvent.hpp
+    events/EndTurnEvent.cpp
+    events/EndTurnEvent.hpp
+    events/MovementEvent.cpp
+    events/MovementEvent.hpp
+    events/PlacementEvent.cpp
+    events/PlacementEvent.hpp
+    events/UndoMoveEvent.cpp
+    events/UndoMoveEvent.hpp
+    handlers/ClientPacketReceivedHandler.cpp
+    handlers/ClientPacketReceivedHandler.hpp
+    handlers/EndTurnHandler.cpp
+    handlers/EndTurnHandler.hpp
+    handlers/MovementHandler.cpp
+    handlers/MovementHandler.hpp
+    handlers/PlacementHandler.cpp
+    handlers/PlacementHandler.hpp
+    handlers/UndoMoveHandler.cpp
+    handlers/UndoMoveHandler.hpp
+    Board.cpp
+    Board.hpp
+    GameMessage.cpp
+    GameMessage.hpp
+    MoveHistory.cpp
+    MoveHistory.hpp
+    BoardView.cpp
+    BoardView.hpp
+    EndScreen.cpp
+    EndScreen.hpp
+    pieces/Piece.cpp
+    pieces/Piece.hpp
+    pieces/PieceVisuals.cpp
+    pieces/PieceVisuals.hpp
+    pieces/Headquarters.cpp
+    pieces/Headquarters.hpp
+    pieces/BasicArtillery.cpp
+    pieces/BasicArtillery.hpp
+    pieces/HeavyArtillery.cpp
+    pieces/HeavyArtillery.hpp
+    pieces/ArmoredArtillery.cpp
+    pieces/ArmoredArtillery.hpp
+    pieces/BasicInfantry.cpp
+    pieces/BasicInfantry.hpp
+    pieces/ParachuteInfantry.cpp
+    pieces/ParachuteInfantry.hpp
+    pieces/ArmoredInfantry.cpp
+    pieces/ArmoredInfantry.hpp
+)
+target_link_libraries(svanes_game_ghqcxx PRIVATE Svanes::Engine)
+svanes_game_package(svanes_game_ghqcxx ghqcxx GHQCXX ghqcxx)
+
+add_executable(svanes_game_ghqcxx_server
+    server_main.cpp
+    ghqcxx_server.cpp
+    ghqcxx_server.hpp
+    ClientRole.cpp
+    ClientRole.hpp
+    events/ServerPacketReceivedEvent.cpp
+    events/ServerPacketReceivedEvent.hpp
+    events/EndTurnEvent.cpp
+    events/EndTurnEvent.hpp
+    events/MovementEvent.cpp
+    events/MovementEvent.hpp
+    events/PlacementEvent.cpp
+    events/PlacementEvent.hpp
+    events/UndoMoveEvent.cpp
+    events/UndoMoveEvent.hpp
+    handlers/ServerPacketReceivedHandler.cpp
+    handlers/ServerPacketReceivedHandler.hpp
+    handlers/EndTurnHandler.cpp
+    handlers/EndTurnHandler.hpp
+    handlers/MovementHandler.cpp
+    handlers/MovementHandler.hpp
+    handlers/PlacementHandler.cpp
+    handlers/PlacementHandler.hpp
+    handlers/UndoMoveHandler.cpp
+    handlers/UndoMoveHandler.hpp
+    Board.cpp
+    Board.hpp
+    GameMessage.cpp
+    GameMessage.hpp
+    MoveHistory.cpp
+    MoveHistory.hpp
+    pieces/Piece.cpp
+    pieces/Piece.hpp
+)
+target_link_libraries(svanes_game_ghqcxx_server PRIVATE Svanes::Engine)

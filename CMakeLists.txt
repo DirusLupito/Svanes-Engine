@@ -178,6 +178,7 @@ target_sources(
         src/tilemaps/tilemap.cpp
         src/collision_pass.cpp
         src/geometry/geometry.cpp
+        src/input/chord.cpp
         src/input/input_events.cpp
         src/input/input_manager.cpp
         src/input/input_manager_internal.cpp
@@ -240,12 +241,14 @@ target_sources(
             include/svanes/events/replay_session.hpp
             include/svanes/game.hpp
             include/svanes/geometry/geometry.hpp
+            include/svanes/input/chord.hpp
             include/svanes/input/input_events.hpp
             include/svanes/input/input_manager.hpp
             include/svanes/input/input_types.hpp
             include/svanes/kinematic_system.hpp
             include/svanes/MenuUtilities/font_manager.hpp
             include/svanes/MenuUtilities/text_label.hpp
+            include/svanes/memory/object_pool.hpp
             include/svanes/network/msg_pipe.hpp
             include/svanes/network/message_serialization.hpp
             include/svanes/network/clientserver/network_client.hpp
@@ -311,12 +314,14 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/include" PREFIX "Header Files" FI
     include/svanes/events/replay_session.hpp
     include/svanes/game.hpp
     include/svanes/geometry/geometry.hpp
+    include/svanes/input/chord.hpp
     include/svanes/input/input_events.hpp
     include/svanes/input/input_manager.hpp
     include/svanes/input/input_types.hpp
     include/svanes/kinematic_system.hpp
     include/svanes/MenuUtilities/font_manager.hpp
     include/svanes/MenuUtilities/text_label.hpp
+    include/svanes/memory/object_pool.hpp
     include/svanes/network/msg_pipe.hpp
     include/svanes/network/message_serialization.hpp
     include/svanes/network/clientserver/network_client.hpp
@@ -363,6 +368,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" PREFIX "Source Files" FILES
     src/tilemaps/tilemap.cpp
     src/collision_pass.cpp
     src/geometry/geometry.cpp
+    src/input/chord.cpp
     src/input/input_events.cpp
     src/input/input_manager.cpp
     src/input/input_manager_internal.cpp
@@ -405,5 +411,9 @@ include(cmake/game_packages.cmake)
 add_subdirectory(games/goose)
 add_subdirectory(games/orbitalEscalation)
 add_subdirectory(games/doubleTime)
+add_subdirectory(games/GHQCXX)
+add_subdirectory(games/marchingOrders)
+add_subdirectory(games/grindset)
+add_subdirectory(games/NutritionallyAccurateSnake)
 
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT svanes_game_orbital_escalation)

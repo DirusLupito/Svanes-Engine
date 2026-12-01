@@ -5,8 +5,41 @@
 #include <svanes/input/input_events.hpp>
 
 #include <memory>
+#include <stdexcept>
+#include <string>
 
 namespace svanes {
+
+/**
+ * Drains SDL's wheel events and adds the movement addressed to one window.
+ *
+ * @param window_id The window whose wheel movement is sampled.
+ *
+ * @return The accumulated horizontal and vertical scroll units.
+ *
+ * @throws std::runtime_error if SDL cannot read the event queue.
+ */
+static Vector2D ReadMouseWheel(SDL_WindowID window_id) {
+    Vector2D delta{};
+    SDL_Event event{};
+    for (;;) {
+        const auto count =
+            SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_MOUSE_WHEEL,
+                           SDL_EVENT_MOUSE_WHEEL);
+        if (count < 0) {
+            throw std::runtime_error("Could not read mouse wheel events: " +
+                                     std::string{SDL_GetError()});
+        }
+
+        if (count == 0) {
+            return delta;
+        }
+
+        if (event.wheel.windowID == window_id) {
+            delta += {event.wheel.x, event.wheel.y};
+        }
+    }
+}
 
 void internal::InputManagerInternal::RegisterEventHandlers(
     InputManager &input, EventManager &events) {
@@ -30,12 +63,30 @@ void internal::InputManagerInternal::RegisterEventHandlers(
             [&input](const MouseMotionInputEvent &event) {
                 input.HandleMouseMotionInput(event);
             }));
+    events.Subscribe(
+        std::make_unique<EventHandlerWrapper<MouseWheelInputEvent>>(
+            [&input](const MouseWheelInputEvent &event) {
+                input.HandleMouseWheelInput(event);
+            }));
 }
 
-void internal::InputManagerInternal::BeginFrame(InputManager &input) {
+void internal::InputManagerInternal::BeginFrame(InputManager &input,
+                                                TicCount sampleTics) {
+    input.sampleTics = sampleTics;
+    if (!input.chordHistory.empty()) {
+        const auto held = input.chordHistory.back().down;
+        if (input.current == input.previous) {
+            input.chordHistory.pop_back();
+        }
+
+        input.TrimChordHistory();
+        input.chordHistory.push_back({sampleTics, held, held});
+    }
+
     input.previous = input.current;
     input.mouse_previous = input.mouse_current;
     input.mouse_delta_this_frame = {};
+    input.mouse_wheel_this_frame = {};
 }
 
 void internal::InputManagerInternal::Poll(const InputManager &input,
@@ -43,7 +94,13 @@ void internal::InputManagerInternal::Poll(const InputManager &input,
                                           SDL_Window *window) {
     SDL_PumpEvents();
 
+    // We need to discard SDL events we don't use so that
+    // frequent motion cannot fill the queue before a wheel event arrives.
+    SDL_FlushEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP);
+    SDL_FlushEvents(SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_UP);
+
     const bool has_keyboard_focus = SDL_GetKeyboardFocus() == window;
+    const Vector2D wheel = ReadMouseWheel(SDL_GetWindowID(window));
 
     float mouse_x = 0.0F;
     float mouse_y = 0.0F;
@@ -84,14 +141,17 @@ void internal::InputManagerInternal::Poll(const InputManager &input,
         }
     }
 
-    // If the window has focus, we queue any change in mouse position or
-    // accumulated movement for this frame.
+    // Queue mouse position, motion, and wheel movement only for the focused
+    // window.
     if (has_keyboard_focus && SDL_GetMouseFocus() == window) {
         const auto previous_position = input.MousePosition();
         if (mouse_x != previous_position.x || mouse_y != previous_position.y ||
             delta_x != 0.0F || delta_y != 0.0F) {
             events.QueueEvent(std::make_unique<MouseMotionInputEvent>(
                 Vector2D{mouse_x, mouse_y}, Vector2D{delta_x, delta_y}));
+        }
+        if (wheel.x != 0.0F || wheel.y != 0.0F) {
+            events.QueueEvent(std::make_unique<MouseWheelInputEvent>(wheel));
         }
     }
 }

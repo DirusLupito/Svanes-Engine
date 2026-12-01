@@ -26,6 +26,10 @@ Then build your desired game:
 just --justfile games/doubleTime/justfile build
 just --justfile games/goose/justfile build
 just --justfile games/orbitalEscalation/justfile build
+just --justfile games/NutritionallyAccurateSnake/justfile build
+just --justfile games/marchingOrders/justfile build
+just --justfile games/GHQCXX/justfile build
+just --justfile games/grindset/justfile build
 ```
 
 On Windows, CMake generates the Visual Studio solution during this process. Open
@@ -44,6 +48,12 @@ just --justfile games/goose/justfile run
 just --justfile games/doubleTime/justfile run doubleTime-server
 just --justfile games/doubleTime/justfile run doubleTime-input
 just --justfile games/doubleTime/justfile run doubleTime
+just --justfile games/NutritionallyAccurateSnake/justfile run
+just --justfile games/marchingOrders/justfile server
+just --justfile games/marchingOrders/justfile run 127.0.0.1:5811
+just --justfile games/GHQCXX/justfile server
+just --justfile games/GHQCXX/justfile run 127.0.0.1:5810
+just --justfile games/grindset/justfile run
 ```
 
 Use `just debug` instead to build and launch a Debug version:
@@ -52,6 +62,12 @@ Use `just debug` instead to build and launch a Debug version:
 just --justfile games/orbitalEscalation/justfile debug OrbitalEscalationServer
 just --justfile games/goose/justfile debug
 just --justfile games/doubleTime/justfile debug
+just --justfile games/NutritionallyAccurateSnake/justfile debug
+just --justfile games/marchingOrders/justfile debug-server
+just --justfile games/marchingOrders/justfile debug 127.0.0.1:5811
+just --justfile games/GHQCXX/justfile debug-server
+just --justfile games/GHQCXX/justfile debug 127.0.0.1:5810
+just --justfile games/grindset/justfile debug
 ```
 
 You can also run `just` from a game's directory if you don't want to specify `--justfile`.
@@ -119,4 +135,26 @@ listens on UDP port 46000, then connect any number of clients to it.
 ```sh
 just run goose-server
 just run goose 127.0.0.1:46000
+```
+
+### Marching Orders multiplayer
+
+Run the commands below from `games/marchingOrders`, with each running
+process in its own terminal. Start the server, which listens on UDP port
+5811, then connect clients to it.
+
+```sh
+just server
+just run 127.0.0.1:5811
+```
+
+### GHQCXX multiplayer
+
+Run the commands below from `games/GHQCXX`, with each running process in
+its own terminal. Start the server, which listens on UDP port 5810, then
+connect clients to it.
+
+```sh
+just server
+just run 127.0.0.1:5810
 ```
