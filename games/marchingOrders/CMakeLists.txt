@@ -70,6 +70,9 @@ target_link_libraries(svanes_game_marching_orders PRIVATE svanes_marching_orders
 svanes_game_package(svanes_game_marching_orders marchingOrders marchingOrders marchingOrders)
 
 add_executable(svanes_game_marching_orders_server
+    ai/ai.hpp
+    ai/idle_ai.cpp
+    ai/idle_ai.hpp
     server/server_main.cpp
     server/marching_orders_server.cpp
     server/marching_orders_server.hpp

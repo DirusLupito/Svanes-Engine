@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../ai/ai.hpp"
 #include "../match_setup.hpp"
 #include "../scenario.hpp"
 
@@ -73,8 +74,44 @@ public:
 private:
     void ClampCityCount();
 
+    /**
+     * Issues a move order for a unit belonging to the ordering team.
+     *
+     * @param order The unit and destination.
+     * @param team The team issuing the order.
+     * @throws std::invalid_argument if the unit belongs to another team or
+     * the destination is invalid.
+     */
+    void ApplyOrder(const MoveOrder &order, std::uint32_t team);
+
+    /**
+     * Adds a paid order to an owned facility's production queue.
+     *
+     * @param order The facility and unit type requested.
+     * @param team The team issuing the order.
+     * @throws std::invalid_argument if the team cannot place the order.
+     */
+    void ApplyOrder(const ProductionOrder &order, std::uint32_t team);
+
+    /**
+     * Advances the bots' shared tick and applies the orders they return.
+     *
+     * @param elapsed_tics The simulation time since the previous step.
+     */
+    void UpdateAI(svanes::TicCount elapsed_tics);
+
+    // Simulation microseconds between AI ticks.
+    static constexpr svanes::TicCount kAITickInterval =
+        svanes::TicsPerSecond / 2;
+
     // Authoritative state of the game.
     std::unique_ptr<Scenario> scenario;
+
+    // Controllers for the match's bot teams, keyed by team ID.
+    std::map<std::uint32_t, std::unique_ptr<AI>> bots;
+
+    // Simulation microseconds accumulated toward the next AI tick.
+    svanes::TicCount elapsed_ai_tics = 0;
 
     std::vector<LobbySlot> slots;
     std::map<svanes::ClientId, std::string> player_names;

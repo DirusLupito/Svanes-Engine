@@ -1,4 +1,5 @@
 #include "marching_orders_server.hpp"
+#include "../ai/idle_ai.hpp"
 #include "../match_setup.hpp"
 
 #include <svanes/collision_pass.hpp>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 namespace marching_orders {
 
@@ -84,6 +86,49 @@ void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,
     }
     std::cout << "marchingOrders client " << client << " disconnected.\n"
               << std::flush;
+}
+
+void MarchingOrdersServer::ApplyOrder(const MoveOrder &order,
+                                      std::uint32_t team) {
+    const auto &units = scenario->GetUnits();
+    const auto unit = units.find(order.unit);
+    if (unit != units.end() && unit->second.team != team) {
+        throw std::invalid_argument(
+            "Unit does not belong to the ordering team.");
+    }
+    if (!scenario->MoveUnit(order)) {
+        std::cerr << "Team " << team << " ordered an unknown unit "
+                  << order.unit << ".\n";
+    }
+}
+
+void MarchingOrdersServer::ApplyOrder(const ProductionOrder &order,
+                                      std::uint32_t team) {
+    scenario->QueueProduction(order, team);
+}
+
+void MarchingOrdersServer::UpdateAI(svanes::TicCount elapsed_tics) {
+    if (bots.empty()) {
+        return;
+    }
+    elapsed_ai_tics += elapsed_tics;
+    if (elapsed_ai_tics < kAITickInterval) {
+        return;
+    }
+    elapsed_ai_tics %= kAITickInterval;
+
+    for (auto &[team, ai] : bots) {
+        for (const auto &order : ai->Tick(*scenario, team)) {
+            try {
+                std::visit(
+                    [&](const auto &action) { ApplyOrder(action, team); },
+                    order);
+            } catch (const std::invalid_argument &error) {
+                std::cerr << "Invalid order from bot team " << team << ": "
+                          << error.what() << '\n';
+            }
+        }
+    }
 }
 
 void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
@@ -158,22 +203,17 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 if (!scenario) {
                     scenario = CreateMatch(Terrain::Get(), context.world, slots,
                                            city_count);
+                    for (const auto &slot : slots) {
+                        if (slot.bot_team) {
+                            bots.emplace(*slot.bot_team,
+                                         std::make_unique<IdleAI>());
+                        }
+                    }
                 }
                 break;
             }
             case OrderType::Move: {
-                const auto order = MoveOrder::Decode(input.message);
-                const auto &units = scenario->GetUnits();
-                const auto unit = units.find(order.unit);
-                if (unit != units.end() && unit->second.team != input.client) {
-                    throw std::invalid_argument(
-                        "Unit does not belong to this client's team.");
-                }
-                if (!scenario->MoveUnit(order)) {
-                    std::cerr << "Client " << input.client
-                              << " ordered an unknown unit " << order.unit
-                              << ".\n";
-                }
+                ApplyOrder(MoveOrder::Decode(input.message), input.client);
                 break;
             }
             case OrderType::Pursue: {
@@ -198,8 +238,8 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 break;
             }
             case OrderType::Produce: {
-                const auto order = ProductionOrder::Decode(input.message);
-                scenario->QueueProduction(order, input.client);
+                ApplyOrder(ProductionOrder::Decode(input.message),
+                           input.client);
                 break;
             }
             default:
@@ -230,6 +270,7 @@ void MarchingOrdersServer::PhysicsUpdate(
         }
         // Combat, territory, and the snapshot use the corrected unit positions.
         scenario->Advance(svanes::DefaultPhysicsStepTics);
+        UpdateAI(svanes::DefaultPhysicsStepTics);
         const auto snapshot = scenario->MakeSnapshot();
         writer.WriteBytes(snapshot.bytes);
     } else {

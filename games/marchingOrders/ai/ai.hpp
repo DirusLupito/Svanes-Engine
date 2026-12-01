@@ -1,6 +1,6 @@
 #pragma once
 
-#include "scenario.hpp"
+#include "../scenario.hpp"
 
 #include <cstdint>
 #include <variant>
