@@ -163,6 +163,17 @@ public:
     void PhysicsUpdate(svanes::Registry &world);
 
     /**
+     * Resolves contact between this unit and another unit. Spacing contact
+     * contributes velocity to the next step. Body overlap separates positions.
+     *
+     * @param world The registry containing both units.
+     * @param other The other unit in the collision pair.
+     * @param delta_tics The duration of a physics step in microseconds.
+     */
+    void ResolveCollision(svanes::Registry &world, Unit &other,
+                          svanes::TicCount delta_tics);
+
+    /**
      * Runs the combat behavior for this unit's type after movement is resolved.
      *
      * @param world The registry containing the unit and potential targets.
@@ -243,6 +254,14 @@ private:
      * @param world The registry containing the unit.
      */
     void UpdateVelocity(svanes::Registry &world);
+
+    /**
+     * Applies a body separation offset if it stays on traversable terrain.
+     *
+     * @param world The registry containing the unit.
+     * @param offset The positional correction in world units.
+     */
+    void ApplySeparation(svanes::Registry &world, svanes::Vector2D offset);
 
     /**
      * Acquires targets while defending, follows an ordered target while

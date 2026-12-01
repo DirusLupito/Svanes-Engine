@@ -33,6 +33,15 @@ constexpr svanes::TicCount kMoraleRecoveryDelay = 5 * svanes::TicsPerSecond;
 // Unit tics required for one increment of morale recovery.
 constexpr svanes::TicCount kMoraleRecoveryInterval = 2 * svanes::TicsPerSecond;
 
+// Radius of the inner circle used for teleport-based spacing, in world units.
+constexpr float kUnitBodyRadius = 5.0F;
+
+// Radius of the outer circle used for repulsion-based spacing, in world units.
+constexpr float kUnitSpacingRadius = 1.5F * kUnitBodyRadius;
+
+// Outer circle penetration at which a push supplies the unit's full speed.
+constexpr float kFullRepulsionDepth = 5.0F;
+
 const UnitRules &RulesFor(UnitType type) {
     switch (type) {
     case UnitType::Infantry:
@@ -67,10 +76,15 @@ Unit::Unit(svanes::Registry &world, const Terrain &terrain,
     world.AddComponent<svanes::Transform>(
         entity, svanes::Transform{.x = position.x, .y = position.y});
     world.AddComponent<svanes::Timeline>(entity);
-    world.AddComponent<svanes::Kinematic2D>(entity);
+    world.AddComponent<svanes::Kinematic2D>(
+        entity, svanes::Kinematic2D{
+                    .max_speed = svanes::PerSecondToPerTic(rules.base_speed)});
+
+    // So both circles share a center. Thus the outer contact depth also tells us
+    // whether the smaller body circles overlap.
     world.AddComponent<svanes::Collider2D>(
-        entity, svanes::Collider2D{
-                    svanes::Rectangle2D{.width = 7.0F, .height = 12.0F}});
+        entity,
+        svanes::Collider2D{svanes::Circle2D{.radius = kUnitSpacingRadius}});
 }
 
 void Unit::SetDestination(svanes::Registry &world, svanes::Vector2D position) {
@@ -207,6 +221,61 @@ void Unit::PhysicsUpdate(svanes::Registry &world) {
         }
     }
     previous_position = {transform.x, transform.y};
+    UpdateVelocity(world);
+}
+
+void Unit::ResolveCollision(svanes::Registry &world, Unit &other,
+                            svanes::TicCount delta_tics) {
+    const auto contacts = svanes::DetectCollisions(
+        world.GetComponent<svanes::Collider2D>(entity).geometry,
+        world.GetComponent<svanes::Transform>(entity),
+        world.GetComponent<svanes::Collider2D>(other.entity).geometry,
+        world.GetComponent<svanes::Transform>(other.entity));
+    if (contacts.empty() || contacts.front().penetration_depth <= 0.0F) {
+        return;
+    }
+
+    const auto &contact = contacts.front();
+    const float body_depth = contact.penetration_depth -
+                             2.0F * (kUnitSpacingRadius - kUnitBodyRadius);
+    if (body_depth > 0.0F) {
+        const auto separation = contact.normal * (0.5F * body_depth);
+        ApplySeparation(world, separation);
+        other.ApplySeparation(world, separation * -1.0F);
+        return;
+    }
+
+    if (delta_tics == 0) {
+        return;
+    }
+
+    // Express the velocity contribution as one step of acceleration so it
+    // combines with movement orders before kinematics applies the speed cap.
+    const float strength =
+        std::min(1.0F, contact.penetration_depth / kFullRepulsionDepth);
+    const auto push =
+        contact.normal * (strength / static_cast<float>(delta_tics));
+    auto &a = world.GetComponent<svanes::Kinematic2D>(entity);
+    auto &b = world.GetComponent<svanes::Kinematic2D>(other.entity);
+    const auto a_push = push * a.max_speed.value();
+    const auto b_push = push * b.max_speed.value();
+    a.acceleration_x += a_push.x;
+    a.acceleration_y += a_push.y;
+    b.acceleration_x -= b_push.x;
+    b.acceleration_y -= b_push.y;
+}
+
+void Unit::ApplySeparation(svanes::Registry &world, svanes::Vector2D offset) {
+    auto &pose = world.GetComponent<svanes::Transform>(entity);
+    const svanes::Vector2D position{pose.x, pose.y};
+    const auto separated = position + offset;
+    if (!terrain.CanTraverse(position, separated, rules.can_cross_water)) {
+        return;
+    }
+
+    pose.x = separated.x;
+    pose.y = separated.y;
+    previous_position = separated;
     UpdateVelocity(world);
 }
 

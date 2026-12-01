@@ -3,8 +3,10 @@
 #include "supply_system.hpp"
 #include "utils/influence_map.hpp"
 
+#include <svanes/collision_system.hpp>
 #include <svanes/network/message_serialization.hpp>
 #include <svanes/registry.hpp>
+#include <svanes/spatial/hgrid2d.hpp>
 
 #include <algorithm>
 #include <array>
@@ -453,7 +455,43 @@ bool Scenario::PursueUnit(const PursueOrder &order) {
     return true;
 }
 
-void Scenario::Advance(svanes::TicCount delta_tics) {
+void Scenario::UpdateUnitMovement(
+    Simulation &server, svanes::TicCount delta_tics,
+    svanes::AsyncParallelForDriver &parallel_for) {
+    auto &world = server.world;
+    std::vector<svanes::HGridEntry2D> entries;
+    entries.reserve(units.size());
+    for (const auto &[id, state] : units) {
+        auto &unit = world.GetComponent<Unit>(id);
+        if (unit.GetCurrentHealth() <= 0.0F) {
+            continue;
+        }
+        unit.PhysicsUpdate(world);
+        const auto &pose = world.GetComponent<svanes::Transform>(id);
+        const auto &collider = world.GetComponent<svanes::Collider2D>(id);
+        entries.push_back(
+            {id, svanes::ComputeBounds(collider.geometry, pose).value()});
+    }
+
+    if (entries.size() < 2) {
+        return;
+    }
+
+    svanes::HGrid2D grid;
+    grid.Rebuild(entries);
+    auto pairs = grid.BuildCollisionPairs(parallel_for);
+    
+    // We sort using entity order so nearby collision contacts resolve
+    // in the same order regardless of the broad phase.
+    std::sort(pairs.begin(), pairs.end());
+    for (const auto &[a, b] : pairs) {
+        world.GetComponent<Unit>(a).ResolveCollision(
+            world, world.GetComponent<Unit>(b), delta_tics);
+    }
+}
+
+void Scenario::Advance(svanes::TicCount delta_tics,
+                       svanes::AsyncParallelForDriver &parallel_for) {
     auto &server = GetSimulation();
     server.territory_elapsed_tics += delta_tics;
 
@@ -486,13 +524,13 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         }
     }
 
-    // Stamp from the accepted position after resolving each unit's movement.
+    UpdateUnitMovement(server, delta_tics, parallel_for);
+    // Stamp from the positions accepted after movement and separation.
     for (auto &[id, state] : units) {
         auto &unit = server.world.GetComponent<Unit>(id);
         if (unit.GetCurrentHealth() <= 0.0F) {
             continue;
         }
-        unit.PhysicsUpdate(server.world);
         const auto &pose = server.world.GetComponent<svanes::Transform>(id);
         const svanes::Vector2D position{pose.x, pose.y};
         unit.SetSupplied(IsSupplied(state.team, position));

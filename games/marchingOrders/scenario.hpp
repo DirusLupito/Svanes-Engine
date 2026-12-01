@@ -18,6 +18,10 @@
 #include <optional>
 #include <vector>
 
+namespace svanes {
+class AsyncParallelForDriver;
+}
+
 namespace marching_orders {
 
 /**
@@ -366,10 +370,12 @@ public:
      * Advances match rules.
      *
      * @param delta_tics Elapsed simulation time for the match, in microseconds.
+     * @param parallel_for The driver used to find nearby unit pairs.
      *
      * @throws std::logic_error if called on a client scenario.
      */
-    void Advance(svanes::TicCount delta_tics);
+    void Advance(svanes::TicCount delta_tics,
+                 svanes::AsyncParallelForDriver &parallel_for);
 
     /**
      * Encodes the client view of the match.
@@ -393,6 +399,17 @@ public:
 
 private:
     struct Simulation;
+
+    /**
+     * Helper to update unit movement and resolve unit collisions
+     * before combat and territory use the unit positions.
+     *
+     * @param server The authoritative simulation containing the units.
+     * @param delta_tics The duration of a physics step in microseconds.
+     * @param parallel_for The driver used to find nearby unit pairs.
+     */
+    void UpdateUnitMovement(Simulation &server, svanes::TicCount delta_tics,
+                            svanes::AsyncParallelForDriver &parallel_for);
 
     /**
      * Provides the server's simulation state for an authoritative operation.
