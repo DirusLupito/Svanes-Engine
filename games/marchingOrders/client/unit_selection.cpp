@@ -9,6 +9,7 @@
 #include <svanes/render/render_system.hpp>
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <utility>
 
@@ -166,6 +167,28 @@ void UnitSelection::SetSelectedUnits(
         }
     }
     selected_units = std::move(units);
+}
+
+void UnitSelection::SelectSameTypes(
+    svanes::Registry &world, const std::map<svanes::Entity, UnitState> &units,
+    std::map<svanes::Entity, UnitImage> &images, std::uint32_t team) {
+    if (selected_units.empty()) {
+        return;
+    }
+
+    std::bitset<std::to_underlying(UnitType::Count)> selected_types;
+    for (const auto id : selected_units) {
+        selected_types.set(std::to_underlying(units.at(id).type));
+    }
+
+    std::vector<svanes::Entity> matching_units;
+    for (const auto &[id, unit] : units) {
+        if (unit.team == team &&
+            selected_types.test(std::to_underlying(unit.type))) {
+            matching_units.push_back(id);
+        }
+    }
+    SetSelectedUnits(world, images, std::move(matching_units));
 }
 
 std::span<const svanes::Entity> UnitSelection::SelectedUnits() const {

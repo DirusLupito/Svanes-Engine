@@ -62,6 +62,19 @@ public:
                 svanes::Vector2D position);
 
     /**
+     * Selects all friendly units whose type is already in the selection.
+     *
+     * @param world The registry containing the unit symbols.
+     * @param units The current scenario roster.
+     * @param images The symbols used to display the selection.
+     * @param team The local player's team.
+     */
+    void SelectSameTypes(svanes::Registry &world,
+                         const std::map<svanes::Entity, UnitState> &units,
+                         std::map<svanes::Entity, UnitImage> &images,
+                         std::uint32_t team);
+
+    /**
      * Retrieves the units in the current selection.
      *
      * @return The server entity IDs in ascending order. The span is valid

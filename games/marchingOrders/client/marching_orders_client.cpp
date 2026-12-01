@@ -6,6 +6,7 @@
 #include <svanes/MenuUtilities/text_label.hpp>
 #include <svanes/asset_path.hpp>
 #include <svanes/camera2d.hpp>
+#include <svanes/input/chord.hpp>
 #include <svanes/input/input_manager.hpp>
 #include <svanes/network/clientserver/network_client.hpp>
 #include <svanes/network/message_serialization.hpp>
@@ -46,6 +47,14 @@ constexpr float kMinimumTerritoryBorderPixels = 1.5F;
 
 // Inset of the money label from the top and left viewport edges, in pixels.
 constexpr float kMoneyLabelMargin = 16.0F;
+
+// Selects units of the currently selected types using left Ctrl and Z.
+const auto kSelectSameTypesLeft =
+    svanes::Chord::AllDown(svanes::Key::LeftControl, svanes::Key::Z);
+
+// Selects units of the currently selected types using right Ctrl and Z.
+const auto kSelectSameTypesRight =
+    svanes::Chord::AllDown(svanes::Key::RightControl, svanes::Key::Z);
 
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     textures = &context.assets;
@@ -402,6 +411,10 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     const auto &units = scenario.GetUnits();
     selection.Update(context, units, unit_images, client_id,
                      {position.x, position.y});
+    if (context.input.WasTriggered(kSelectSameTypesLeft) ||
+        context.input.WasTriggered(kSelectSameTypesRight)) {
+        selection.SelectSameTypes(context.world, units, unit_images, client_id);
+    }
     if (context.network.IsConnected() &&
         context.input.WasPressed(svanes::Key::P)) {
         const SpawnOrder order{.position = {position.x, position.y},
