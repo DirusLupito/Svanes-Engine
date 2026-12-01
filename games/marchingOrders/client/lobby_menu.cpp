@@ -151,6 +151,49 @@ void LobbyMenu::Update(const svanes::ClientFrameContext &context,
     UpdatePlayers(context, players, slots, local_player, spectator);
 }
 
+bool LobbyMenu::UpdateScoreboard(
+    const svanes::ClientFrameContext &context,
+    const std::map<std::uint32_t, std::string> &players,
+    std::span<const std::uint32_t> elimination_order) {
+    const auto viewport = context.camera.Viewport();
+    const svanes::Rectangle2D button{.x = viewport.x,
+                                     .y = viewport.y + viewport.height * 0.35F,
+                                     .width = 220.0F,
+                                     .height = 56.0F};
+    context.world.AddComponent<svanes::SolidShape>(
+        shapes[0],
+        svanes::SolidShape{.color = {24, 28, 36},
+                           .geometry = context.camera.ScreenToWorld(viewport)});
+    context.world.AddComponent<svanes::SolidShape>(
+        shapes[1],
+        svanes::SolidShape{.color = {55, 100, 155},
+                           .geometry = context.camera.ScreenToWorld(button)});
+    for (std::size_t index = 0; index < labels.size(); ++index) {
+        context.world.GetComponent<svanes::TextLabel>(labels[index]).visible =
+            index < 3;
+    }
+    auto &title = context.world.GetComponent<svanes::TextLabel>(labels[0]);
+    title.text = players.at(elimination_order.back()) + " Wins!";
+    title.position = {viewport.width * 0.5F, viewport.height * 0.15F};
+    auto &results = context.world.GetComponent<svanes::TextLabel>(labels[1]);
+    results.text.clear();
+    std::uint32_t place = 1;
+    for (auto player = elimination_order.rbegin();
+         player != elimination_order.rend(); ++player) {
+        results.text +=
+            "#" + std::to_string(place++) + "    " + players.at(*player) + "\n";
+    }
+    results.alignment = svanes::TextAlignment::TopCenter;
+    results.position = {viewport.width * 0.5F, viewport.height * 0.25F};
+    auto &disconnect = context.world.GetComponent<svanes::TextLabel>(labels[2]);
+    disconnect.text = "Disconnect";
+    disconnect.position = {viewport.width * 0.5F, viewport.height * 0.85F};
+    const auto mouse = context.input.MousePosition();
+    return context.input.WasMouseButtonPressed(svanes::MouseButton::Left) &&
+           std::abs(mouse.x - button.x) <= button.width * 0.5F &&
+           std::abs(mouse.y - button.y) <= button.height * 0.5F;
+}
+
 void LobbyMenu::UpdatePlayers(
     const svanes::ClientFrameContext &context,
     const std::map<std::uint32_t, std::string> &players,

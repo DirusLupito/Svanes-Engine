@@ -78,6 +78,8 @@ private:
 
     std::vector<LobbySlot> slots;
     std::map<svanes::ClientId, std::string> player_names;
+    std::vector<svanes::ClientId> elimination_order;
+    bool match_over = false;
 
     // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;

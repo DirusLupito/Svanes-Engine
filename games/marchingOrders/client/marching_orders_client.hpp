@@ -153,6 +153,7 @@ private:
     std::vector<LobbySlot> lobby_slots;
     std::uint32_t lobby_cities = 0;
     bool match_started = false;
+    std::vector<std::uint32_t> elimination_order;
 
     // The type requested by the next spawn, starting with infantry.
     UnitType next_spawn_type = UnitType::Infantry;

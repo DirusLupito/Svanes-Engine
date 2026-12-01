@@ -48,6 +48,17 @@ public:
                 std::uint32_t local_player, bool spectator);
 
     /**
+     * Builds a scoreboard to show in a game over screen.
+     * 
+     * @param context The game context that the menu will use for drawing the scoreboard.
+     * @param players The list of players in the match for display.
+     * @param elimination_order List containing the IDs of players in the order that they were eliminated.
+     */
+    bool UpdateScoreboard(const svanes::ClientFrameContext &context,
+                          const std::map<std::uint32_t, std::string> &players,
+                          std::span<const std::uint32_t> elimination_order);
+
+    /**
      * Handles closing the menu on match start.
      *
      * @param world The registry containing the menu.
