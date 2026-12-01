@@ -16,8 +16,9 @@ class Scenario;
 class Terrain;
 
 inline constexpr std::size_t kMaxPlayerNameLength = 20;
-/** 
- * Represents one player slot in the lobby, including player name and whether the player is a bot or not.
+/**
+ * Represents one player slot in the lobby, including player name and whether
+ * the player is a bot or not.
  */
 struct LobbySlot {
     std::optional<std::uint32_t> player;

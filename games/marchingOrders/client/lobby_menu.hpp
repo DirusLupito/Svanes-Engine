@@ -57,10 +57,11 @@ public:
 private:
     /**
      * Handles updating the player roster for the lobby.
-     * 
+     *
      * @param context The game context that the player menu will use for input.
      * @param players List of human player IDs and their names
-     * @param slots List of lobby slots, including human occupied, bot occupied, and empty slots
+     * @param slots List of lobby slots, including human occupied, bot occupied,
+     * and empty slots
      * @param local_player A given clients player ID
      * @param spectator Indicates whether this client is a spectator or not
      */

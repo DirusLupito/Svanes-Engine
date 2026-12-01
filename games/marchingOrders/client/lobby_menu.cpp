@@ -186,9 +186,10 @@ void LobbyMenu::UpdatePlayers(
             editing_name = false;
         }
     }
-    // Not ideal, I know. I didn't want to do engine changes to expose input capability to the game code,
-    // so we just check what keys the player is pressing while they are editing their name.
-    // Works fine enough for our purposes. As a result names are restricted to all caps.
+    // Not ideal, I know. I didn't want to do engine changes to expose input
+    // capability to the game code, so we just check what keys the player is
+    // pressing while they are editing their name. Works fine enough for our
+    // purposes. As a result names are restricted to all caps.
     if (editing_name) {
         if (context.input.WasPressed(svanes::Key::Backspace) &&
             !name_draft.empty()) {
