@@ -117,8 +117,14 @@ std::vector<Building> StartingBuildings() {
 }
 
 void City::Capture(std::optional<std::uint32_t> team) {
-    if (team) {
+    if (team && team != owner) {
         owner = team;
+
+        // Cancel any production in progress when a city changes hands.
+        for (auto &building : buildings) {
+            building.production_queue.clear();
+            building.production_remaining = 0;
+        }
     }
 }
 

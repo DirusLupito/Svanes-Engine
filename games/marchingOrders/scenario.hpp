@@ -37,6 +37,7 @@ svanes::Color TeamColor(std::uint32_t team);
  * - Move directs an existing unit to a destination.
  * - Spawn requests a new unit at a position on the map.
  * - Pursue directs an existing unit to follow and attack an enemy unit.
+ * - Produce adds a unit to a building's production queue.
  */
 enum class OrderType : std::uint8_t {
     Move,
@@ -45,7 +46,8 @@ enum class OrderType : std::uint8_t {
     Start,
     SetCityCount,
     RenamePlayer,
-    SetBot
+    SetBot,
+    Produce
 };
 
 /**
@@ -92,7 +94,6 @@ struct MoveOrder {
 struct SpawnOrder {
     svanes::Vector2D position;
     UnitType type;
-    bool purchase = false;
 
     /**
      * Encodes the spawn order for delivery to the server.
@@ -113,6 +114,36 @@ struct SpawnOrder {
      * position.
      */
     static SpawnOrder Decode(const svanes::NetworkMessage &message);
+};
+
+/**
+ * Requests a unit from one of the client's production facilities.
+ *
+ * FIELDS:
+ * - city is the facility's city index in scenario order.
+ * - building is the type of facility that will produce the unit.
+ * - type is the unit type to add to its queue.
+ */
+struct ProductionOrder {
+    std::uint32_t city;
+    BuildingType building;
+    UnitType type;
+
+    /**
+     * Encodes the request to add a unit to a production queue.
+     *
+     * @return The production request for delivery to the server.
+     */
+    svanes::NetworkMessage Encode() const;
+
+    /**
+     * Reads the facility and unit type named by a production request.
+     *
+     * @param message The complete request received from the client.
+     * @return The facility and unit type requested.
+     * @throws std::invalid_argument if the request is malformed.
+     */
+    static ProductionOrder Decode(const svanes::NetworkMessage &message);
 };
 
 /**
@@ -341,7 +372,18 @@ public:
      * @throws std::logic_error if called on a client scenario.
      */
     svanes::Entity SpawnUnit(svanes::Vector2D position, UnitType type,
-                             std::uint32_t team = 0, bool purchase = false);
+                             std::uint32_t team = 0);
+
+    /**
+     * Pays for a unit and adds it to the owning team's facility queue.
+     *
+     * @param order The facility and unit type requested.
+     * @param team The team issuing and paying for the order.
+     * @throws std::invalid_argument if the facility cannot produce the unit
+     * for this team or the team cannot afford it.
+     * @throws std::logic_error if called on a client scenario.
+     */
+    void QueueProduction(const ProductionOrder &order, std::uint32_t team);
 
     /**
      * Removes a unit from the server simulation and subsequent snapshots.
@@ -460,6 +502,13 @@ private:
      * city on an unowned or contested cell keeps its current owner.
      */
     void CaptureCities();
+
+    /**
+     * Advances each facility's queue and spawns finished units at the site.
+     *
+     * @param elapsed_tics The time to advance, in simulation microseconds.
+     */
+    void AdvanceProduction(svanes::TicCount elapsed_tics);
 
     // Terrain for the lifetime of the match.
     const Terrain &terrain;

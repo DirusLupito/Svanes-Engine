@@ -46,9 +46,13 @@ constexpr std::size_t kTerritoryRecordBytes =
 // Bytes occupied by one team's balance record in a snapshot.
 constexpr std::size_t kMoneyRecordBytes = 2 * sizeof(std::uint32_t);
 
-// Bytes occupied by one city's ownership record in a snapshot.
+// Bytes occupied by a city record before its buildings' production queues.
 constexpr std::size_t kCityRecordBytes =
     2 * sizeof(float) + 2 * sizeof(std::uint8_t) + sizeof(std::uint32_t);
+
+// Building types in the order their production queues appear in a snapshot.
+constexpr std::array kBuildingSnapshotOrder{BuildingType::Barracks,
+                                            BuildingType::Factory};
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -291,7 +295,6 @@ svanes::NetworkMessage SpawnOrder::Encode() const {
     writer.WriteFloat32(position.x);
     writer.WriteFloat32(position.y);
     writer.WriteUint8(static_cast<std::uint8_t>(type));
-    writer.WriteBool(purchase);
     return writer.Finish();
 }
 
@@ -302,11 +305,34 @@ SpawnOrder SpawnOrder::Decode(const svanes::NetworkMessage &message) {
     }
     const SpawnOrder order{
         .position = {reader.ReadFloat32(), reader.ReadFloat32()},
-        .type = ReadUnitType(reader),
-        .purchase = reader.ReadBool()};
+        .type = ReadUnitType(reader)};
     if (reader.Remaining() != 0 || !std::isfinite(order.position.x) ||
         !std::isfinite(order.position.y)) {
         throw std::invalid_argument("Invalid unit spawn request.");
+    }
+    return order;
+}
+
+svanes::NetworkMessage ProductionOrder::Encode() const {
+    svanes::MessageWriter writer;
+    writer.WriteUint8(static_cast<std::uint8_t>(OrderType::Produce));
+    writer.WriteUint32(city);
+    writer.WriteUint8(static_cast<std::uint8_t>(building));
+    writer.WriteUint8(static_cast<std::uint8_t>(type));
+    return writer.Finish();
+}
+
+ProductionOrder ProductionOrder::Decode(const svanes::NetworkMessage &message) {
+    svanes::MessageReader reader(message);
+    if (reader.ReadUint8() != static_cast<std::uint8_t>(OrderType::Produce)) {
+        throw std::invalid_argument("Expected a production request.");
+    }
+    const ProductionOrder order{
+        .city = reader.ReadUint32(),
+        .building = static_cast<BuildingType>(reader.ReadUint8()),
+        .type = ReadUnitType(reader)};
+    if (reader.Remaining() != 0 || order.building > BuildingType::Factory) {
+        throw std::invalid_argument("Invalid production request.");
     }
     return order;
 }
@@ -417,14 +443,8 @@ bool Scenario::AssignStartingCity(std::uint32_t team) {
 }
 
 svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
-                                   std::uint32_t team, bool purchase) {
+                                   std::uint32_t team) {
     auto &server = GetSimulation();
-    const auto cost = purchase ? RulesFor(type).cost : 0;
-    const auto &balances = economy.Balances();
-    const auto balance = balances.find(team);
-    if (purchase && (balance == balances.end() || balance->second < cost)) {
-        throw std::invalid_argument("Team cannot afford this unit.");
-    }
     auto &world = server.world;
     Unit unit(world, *this, position, type, team);
     const auto id = unit.GetEntity();
@@ -443,10 +463,42 @@ svanes::Entity Scenario::SpawnUnit(svanes::Vector2D position, UnitType type,
         world.DestroyEntity(id);
         throw;
     }
-    if (purchase) {
-        economy.Spend(team, cost);
-    }
     return id;
+}
+
+void Scenario::QueueProduction(const ProductionOrder &order,
+                               std::uint32_t team) {
+    GetSimulation();
+    if (order.city >= cities.size() || cities[order.city].owner != team) {
+        throw std::invalid_argument(
+            "Team does not own the requested facility.");
+    }
+    auto &city = cities[order.city];
+    const auto building =
+        std::ranges::find(city.buildings, order.building, &Building::type);
+    if (building == city.buildings.end()) {
+        throw std::invalid_argument("The city does not have that facility.");
+    }
+    const auto types = building->ProductionTypes();
+    if (std::ranges::find(types, order.type) == types.end()) {
+        throw std::invalid_argument("The facility cannot produce that unit.");
+    }
+    const auto &rules = RulesFor(order.type);
+    const auto position = building->WorldPosition(city.position);
+    if (!terrain.CanTraverse(position, position, rules.can_cross_water)) {
+        throw std::invalid_argument("The facility cannot deploy this unit.");
+    }
+
+    building->production_queue.push_back(order.type);
+    try {
+        economy.Spend(team, rules.cost);
+    } catch (...) {
+        building->production_queue.pop_back();
+        throw;
+    }
+    if (building->production_queue.size() == 1) {
+        building->production_remaining = rules.production_time;
+    }
 }
 
 void Scenario::RemoveUnit(svanes::Entity id) {
@@ -566,13 +618,37 @@ void Scenario::Advance(svanes::TicCount delta_tics) {
         ++it;
     }
 
-    if (!stamp) {
-        return;
+    if (stamp) {
+        UpdateTerritory(server.territory_elapsed_tics);
+        server.territory_elapsed_tics = 0;
+        CaptureCities();
+        UpdateSupply();
     }
-    UpdateTerritory(server.territory_elapsed_tics);
-    server.territory_elapsed_tics = 0;
-    CaptureCities();
-    UpdateSupply();
+    AdvanceProduction(delta_tics);
+}
+
+void Scenario::AdvanceProduction(svanes::TicCount elapsed_tics) {
+    for (auto &city : cities) {
+        if (!city.owner) {
+            continue;
+        }
+        for (auto &building : city.buildings) {
+            auto time = elapsed_tics;
+            auto &queue = building.production_queue;
+            auto &remaining = building.production_remaining;
+            while (!queue.empty() && time >= remaining) {
+                SpawnUnit(building.WorldPosition(city.position), queue.front(),
+                          *city.owner);
+                time -= remaining;
+                queue.pop_front();
+                remaining =
+                    queue.empty() ? 0 : RulesFor(queue.front()).production_time;
+            }
+            if (!queue.empty()) {
+                remaining -= time;
+            }
+        }
+    }
 }
 
 void Scenario::UpdateSupply() {
@@ -674,6 +750,25 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
             buildings |= 1U << std::to_underlying(building.type);
         }
         writer.WriteUint8(buildings);
+        for (const auto type : kBuildingSnapshotOrder) {
+            const auto building =
+                std::ranges::find(city.buildings, type, &Building::type);
+            if (building == city.buildings.end()) {
+                continue;
+            }
+            const auto &queue = building->production_queue;
+            if (!std::in_range<std::uint32_t>(queue.size())) {
+                throw std::length_error(
+                    "Production queue exceeds snapshot size.");
+            }
+            writer.WriteUint32(static_cast<std::uint32_t>(queue.size()));
+            if (!queue.empty()) {
+                writer.WriteUint64(building->production_remaining);
+                for (const auto unit : queue) {
+                    writer.WriteUint8(static_cast<std::uint8_t>(unit));
+                }
+            }
+        }
     }
 
     for (const auto &[team, amount] : money) {
@@ -695,7 +790,7 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
     const auto city_count = reader.ReadUint32();
     const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes;
     if (reader.Remaining() < grid_bytes ||
-        reader.Remaining() - grid_bytes !=
+        reader.Remaining() - grid_bytes <
             static_cast<std::uint64_t>(count) * kUnitRecordBytes +
                 static_cast<std::uint64_t>(money_count) * kMoneyRecordBytes +
                 static_cast<std::uint64_t>(city_count) * kCityRecordBytes) {
@@ -777,6 +872,37 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
             return (building_mask &
                     (1U << std::to_underlying(building.type))) == 0;
         });
+        for (const auto type : kBuildingSnapshotOrder) {
+            const auto building =
+                std::ranges::find(buildings, type, &Building::type);
+            if (building == buildings.end()) {
+                continue;
+            }
+            const auto queued = reader.ReadUint32();
+            if (queued == 0) {
+                continue;
+            }
+            const auto remaining = reader.ReadUint64();
+            if (!has_owner || remaining == 0 || queued > reader.Remaining()) {
+                throw std::invalid_argument(
+                    "Invalid production queue in snapshot.");
+            }
+            const auto allowed = building->ProductionTypes();
+            for (std::uint32_t job = 0; job < queued; ++job) {
+                const auto unit = ReadUnitType(reader);
+                if (std::ranges::find(allowed, unit) == allowed.end()) {
+                    throw std::invalid_argument(
+                        "Invalid production unit in snapshot.");
+                }
+                building->production_queue.push_back(unit);
+            }
+            if (remaining >
+                RulesFor(building->production_queue.front()).production_time) {
+                throw std::invalid_argument(
+                    "Invalid production time in snapshot.");
+            }
+            building->production_remaining = remaining;
+        }
         received_cities.push_back(
             {.position = position,
              .owner = has_owner ? std::optional{team} : std::nullopt,
@@ -791,6 +917,9 @@ void Scenario::ApplySnapshot(std::span<const std::byte> message) {
             throw std::invalid_argument(
                 "Scenario snapshot contains a duplicate money entry.");
         }
+    }
+    if (reader.Remaining() != 0) {
+        throw std::invalid_argument("Scenario snapshot has trailing data.");
     }
 
     economy.ReplaceBalances(std::move(received_money));

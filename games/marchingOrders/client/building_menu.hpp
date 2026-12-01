@@ -21,7 +21,7 @@ class Registry;
 namespace marching_orders {
 
 /**
- * Class for the shop menu used to spawn units from buildings.
+ * Displays the menu used to order units from production facilities.
  */
 class BuildingMenu {
 public:
@@ -30,7 +30,7 @@ public:
      * inputs to select menu options.
      *
      * @param context The game context that the menu will use for input, menu
-     * positioning, and spawining units.
+     * positioning, and submitting production orders.
      * @param cities List of cities used to reference building type,
      * allegieance, and location
      * @param team The team that the building will be spawning units for.
@@ -102,18 +102,6 @@ private:
         svanes::Vector2D position;
     };
 
-    /**
-     * A menu option for spawning a unit
-     *
-     * FIELDS:
-     * - type: The type of the unit spawned by this option
-     * - name: The name of the unit spawned by this option
-     */
-    struct Option {
-        UnitType type;
-        const char *name;
-    };
-
     // The index of the city holding the building that is associated with the
     // menu.
     std::optional<std::size_t> city_index;
@@ -121,8 +109,11 @@ private:
     // The index of the building that is associated with the menu
     std::size_t building_index = 0;
 
-    // All options that are to be listed by the menu
-    std::vector<Option> options;
+    // Unit types offered by the selected building, in menu order.
+    std::span<const UnitType> options;
+
+    // Label that displays the facility name and its current order count.
+    svanes::Entity title{};
 
     // All shapes that make up the menu
     std::vector<ShapeLayer> shapes;

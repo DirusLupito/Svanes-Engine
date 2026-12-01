@@ -11,6 +11,7 @@
 #include <svanes/network/clientserver/network_client.hpp>
 #include <svanes/registry.hpp>
 
+#include <array>
 #include <cmath>
 #include <string>
 #include <type_traits>
@@ -21,6 +22,11 @@ namespace marching_orders {
 static constexpr float kMenuWidth = 360.0F;
 static constexpr float kRowHeight = 60.0F;
 static constexpr std::int32_t kMenuZOrder = 20;
+
+// Unit names shown on production menu buttons, indexed by unit type.
+static constexpr std::array kUnitNames{"Infantry",      "Armor",
+                                       "Recon",         "Field artillery",
+                                       "Mech infantry", "Commander"};
 
 static bool Contains(svanes::Rectangle2D bounds, svanes::Vector2D point) {
     return std::abs(point.x - bounds.x) <= bounds.width * 0.5F &&
@@ -79,7 +85,7 @@ void BuildingMenu::Close(svanes::Registry &world) {
     }
     shapes.clear();
     labels.clear();
-    options.clear();
+    options = {};
     city_index.reset();
 }
 
@@ -92,12 +98,7 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
     building_index = building_id;
     const bool factory =
         city.buildings[building_id].type == BuildingType::Factory;
-    options = factory ? std::vector<Option>{{UnitType::Armor, "Armor"},
-                                            {UnitType::MechanizedInfantry,
-                                             "Mech infantry"}}
-                      : std::vector<Option>{{UnitType::Infantry, "Infantry"},
-                                            {UnitType::Recon, "Recon"},
-                                            {UnitType::Commander, "Commander"}};
+    options = city.buildings[building_id].ProductionTypes();
     const float height = 76.0F + kRowHeight * options.size();
     const auto add_shape = [&](svanes::SolidShape shape,
                                svanes::Vector2D position,
@@ -121,13 +122,15 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
         context.world.AddComponent<svanes::ZOrder>(
             entity, svanes::ZOrder{kMenuZOrder + 10});
         labels.push_back({entity, position});
+        return entity;
     };
     add_shape({.color = {24, 28, 36, 245},
                .geometry =
                    svanes::Rectangle2D{.width = kMenuWidth, .height = height}},
               {}, kMenuZOrder);
-    add_label(factory ? "Factory" : "Barracks", {0.0F, -height * 0.5F + 26.0F},
-              svanes::TextAlignment::Center);
+    title = add_label(factory ? "Factory" : "Barracks",
+                      {0.0F, -height * 0.5F + 26.0F},
+                      svanes::TextAlignment::Center);
     add_label("X", {kMenuWidth * 0.5F - 24.0F, -height * 0.5F + 26.0F},
               svanes::TextAlignment::Center);
     for (std::size_t row = 0; row < options.size(); ++row) {
@@ -137,17 +140,18 @@ void BuildingMenu::Open(const svanes::ClientFrameContext &context,
              .geometry = svanes::Rectangle2D{.width = kMenuWidth - 32.0F,
                                              .height = kRowHeight - 8.0F}},
             {0.0F, y}, kMenuZOrder + 1);
-        auto visual = CreateUnitVisual(options[row].type, TeamColor(team));
+        const auto type = options[row];
+        auto visual = CreateUnitVisual(type, TeamColor(team));
         for (std::size_t layer = 0; layer < visual.layers.size(); ++layer) {
             auto shape = std::move(visual.layers[layer].shape);
             shape.geometry = ScaleGeometry(shape.geometry, 2.5F);
-            const bool star = options[row].type == UnitType::Commander &&
+            const bool star = type == UnitType::Commander &&
                               layer + 1 == visual.layers.size();
             add_shape(std::move(shape), {-132.0F, y + (star ? 17.5F : 0.0F)},
                       kMenuZOrder + 2 + static_cast<std::int32_t>(layer));
         }
-        add_label(std::string{options[row].name} + " " +
-                      std::to_string(RulesFor(options[row].type).cost),
+        add_label(std::string{kUnitNames.at(std::to_underlying(type))} + " " +
+                      std::to_string(RulesFor(type).cost),
                   {-92.0F, y}, svanes::TextAlignment::CenterLeft);
     }
 }
@@ -224,18 +228,25 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
             svanes::Vector2D{viewport.x - viewport.width * 0.5F,
                              viewport.y - viewport.height * 0.5F};
     }
+    const auto &building = cities[*city_index].buildings[building_index];
+    auto &title_text =
+        context.world.GetComponent<svanes::TextLabel>(title).text;
+    title_text =
+        building.type == BuildingType::Factory ? "Factory" : "Barracks";
+    if (!building.production_queue.empty()) {
+        title_text += " (" + std::to_string(building.production_queue.size()) +
+                      " queued)";
+    }
     if (!opened && clicked && context.network.IsConnected()) {
         for (std::size_t row = 0; row < options.size(); ++row) {
             if (Contains({.y = -height * 0.5F + 76.0F + row * kRowHeight,
                           .width = kMenuWidth - 32.0F,
                           .height = kRowHeight - 8.0F},
                          local)) {
-                const auto &city = cities[*city_index];
-                context.network.Send(SpawnOrder{
-                    .position = city.buildings[building_index].WorldPosition(
-                        city.position),
-                    .type = options[row].type,
-                    .purchase = true}
+                context.network.Send(ProductionOrder{
+                    .city = static_cast<std::uint32_t>(*city_index),
+                    .building = building.type,
+                    .type = options[row]}
                                          .Encode());
                 break;
             }

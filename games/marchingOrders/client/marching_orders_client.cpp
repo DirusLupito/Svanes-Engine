@@ -275,8 +275,15 @@ void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
 void MarchingOrdersClient::UpdateBuildingView(svanes::Registry &world) {
     const auto &cities = scenario.GetCities();
     for (std::size_t index = 0; index < cities.size(); ++index) {
-        for (const auto &building : building_images[index]) {
-            building.SetOwner(world, cities[index].owner);
+        const auto &city = cities[index];
+        const bool show_production = spectator || city.owner == client_id;
+        for (std::size_t site = 0; site < city.buildings.size(); ++site) {
+            const auto &image = building_images[index][site];
+            image.SetOwner(world, city.owner);
+            image.SetProductionProgress(
+                world, show_production
+                           ? city.buildings[site].ProductionProgress()
+                           : std::nullopt);
         }
     }
 }

@@ -16,6 +16,8 @@ inline constexpr UnitRules ArmorRules{.base_speed = 24.0F,
                                       .control_strength = 2.0F,
                                       .max_health = 150.0F,
                                       .attack_damage = 1.875F,
+                                      .production_time =
+                                          30 * svanes::TicsPerSecond,
                                       .cost = 150};
 
 /**

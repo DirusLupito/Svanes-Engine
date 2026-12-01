@@ -46,12 +46,27 @@ public:
      */
     void SetSelected(svanes::Registry &world, bool selected) const;
 
+    /**
+     * Fills the facility's production bar for its current job.
+     *
+     * @param world The registry containing the bar.
+     * @param progress The completed fraction, or empty to hide the bar.
+     */
+    void SetProductionProgress(svanes::Registry &world,
+                               std::optional<float> progress) const;
+
 private:
     // The render entity whose color shows whether the building is selected.
     svanes::Entity outline;
 
     // The render entity whose color shows the icon's owner.
     svanes::Entity fill;
+
+    // The unfilled background of the production bar.
+    svanes::Entity production_track;
+
+    // The portion of the bar showing completed production.
+    svanes::Entity production_fill;
 };
 
 } // namespace marching_orders

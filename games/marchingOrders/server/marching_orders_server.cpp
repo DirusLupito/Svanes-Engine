@@ -196,8 +196,12 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 }
 
                 // The sender's client ID determines which team owns the unit.
-                scenario->SpawnUnit(order.position, order.type, input.client,
-                                    order.purchase);
+                scenario->SpawnUnit(order.position, order.type, input.client);
+                break;
+            }
+            case OrderType::Produce: {
+                const auto order = ProductionOrder::Decode(input.message);
+                scenario->QueueProduction(order, input.client);
                 break;
             }
             default:

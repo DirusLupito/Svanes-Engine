@@ -79,6 +79,8 @@ enum class UnitMode : std::uint8_t { Defending, Moving, Pursuing };
  *   modifies it.
  * - attack_speed is the attack rate in attacks per second before morale
  *   modifies it.
+ * - production_time is the simulation time required to build the unit, in
+ *   microseconds.
  */
 struct UnitRules {
     float base_speed = 8.0F;
@@ -91,6 +93,7 @@ struct UnitRules {
     float attack_range = 20.0F;
     float attack_damage = 1.25F;
     float attack_speed = 4.0F;
+    svanes::TicCount production_time = 12 * svanes::TicsPerSecond;
     std::uint32_t cost = 0;
 };
 

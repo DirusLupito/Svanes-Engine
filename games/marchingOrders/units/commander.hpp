@@ -7,6 +7,7 @@ namespace marching_orders {
 // Gameplay rules for commanders.
 inline constexpr UnitRules CommanderRules = [] {
     auto rules = InfantryRules;
+    rules.production_time = 25 * svanes::TicsPerSecond;
     rules.cost = 100;
     return rules;
 }();
