@@ -38,7 +38,18 @@ public:
     void SetOwner(svanes::Registry &world,
                   std::optional<std::uint32_t> owner) const;
 
+    /**
+     * Changes the icon's outline to reflect its selection state.
+     *
+     * @param world The registry containing the icon.
+     * @param selected Whether the building is selected.
+     */
+    void SetSelected(svanes::Registry &world, bool selected) const;
+
 private:
+    // The render entity whose color shows whether the building is selected.
+    svanes::Entity outline;
+
     // The render entity whose color shows the icon's owner.
     svanes::Entity fill;
 };

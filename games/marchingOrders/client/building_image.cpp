@@ -19,6 +19,9 @@ constexpr svanes::Color kUnclaimedBuildingColor{229, 217, 192};
 // Outline color for a building marker.
 constexpr svanes::Color kBuildingOutlineColor{28, 23, 20};
 
+// Outline color for a selected building icon.
+constexpr svanes::Color kSelectedBuildingOutlineColor{255, 255, 255};
+
 // Draw order of the building outline above fog. The fill draws one layer up.
 constexpr std::int32_t kBuildingOutlineZOrder = 8;
 
@@ -66,10 +69,11 @@ svanes::Entity CreateMarkerLayer(svanes::Registry &world,
 BuildingImage::BuildingImage(svanes::Registry &world, const Building &building,
                              svanes::Vector2D city_position) {
     const auto position = building.WorldPosition(city_position);
-    CreateMarkerLayer(world, position,
-                      {.color = kBuildingOutlineColor,
-                       .geometry = CreateBuildingShape(building.type, true)},
-                      kBuildingOutlineZOrder);
+    outline = CreateMarkerLayer(
+        world, position,
+        {.color = kBuildingOutlineColor,
+         .geometry = CreateBuildingShape(building.type, true)},
+        kBuildingOutlineZOrder);
     fill = CreateMarkerLayer(
         world, position,
         {.color = kUnclaimedBuildingColor,
@@ -81,6 +85,11 @@ void BuildingImage::SetOwner(svanes::Registry &world,
                              std::optional<std::uint32_t> owner) const {
     world.GetComponent<svanes::SolidShape>(fill).color =
         owner ? TeamColor(*owner) : kUnclaimedBuildingColor;
+}
+
+void BuildingImage::SetSelected(svanes::Registry &world, bool selected) const {
+    world.GetComponent<svanes::SolidShape>(outline).color =
+        selected ? kSelectedBuildingOutlineColor : kBuildingOutlineColor;
 }
 
 } // namespace marching_orders

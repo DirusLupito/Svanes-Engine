@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace svanes {
@@ -24,6 +25,14 @@ public:
     bool Update(const svanes::ClientFrameContext &context,
                 std::span<const City> cities, std::uint32_t team,
                 svanes::FontHandle font);
+
+    /**
+     * Identifies the building whose production menu is open.
+     *
+     * @return The city index and building index, in that order, or std::nullopt
+     * when the menu is closed.
+     */
+    std::optional<std::pair<std::size_t, std::size_t>> SelectedBuilding() const;
 
 private:
     void Open(const svanes::ClientFrameContext &context, const City &city,

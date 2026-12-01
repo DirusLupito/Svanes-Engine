@@ -377,9 +377,22 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         return;
     }
 
-    if (building_menu.Update(
-            context, scenario.GetCities(), client_id,
-            context.world.GetComponent<svanes::TextLabel>(money_label).font)) {
+    const auto previous_building = building_menu.SelectedBuilding();
+    const bool menu_consumed_input = building_menu.Update(
+        context, scenario.GetCities(), client_id,
+        context.world.GetComponent<svanes::TextLabel>(money_label).font);
+    const auto selected_building = building_menu.SelectedBuilding();
+    if (selected_building != previous_building) {
+        if (previous_building) {
+            const auto [city, building] = *previous_building;
+            building_images[city][building].SetSelected(context.world, false);
+        }
+        if (selected_building) {
+            const auto [city, building] = *selected_building;
+            building_images[city][building].SetSelected(context.world, true);
+        }
+    }
+    if (menu_consumed_input) {
         return;
     }
 

@@ -242,4 +242,11 @@ bool BuildingMenu::Update(const svanes::ClientFrameContext &context,
     return true;
 }
 
+std::optional<std::pair<std::size_t, std::size_t>>
+BuildingMenu::SelectedBuilding() const {
+    if (!city_index) {
+        return std::nullopt;
+    }
+    return std::pair{*city_index, building_index};
+}
 }
