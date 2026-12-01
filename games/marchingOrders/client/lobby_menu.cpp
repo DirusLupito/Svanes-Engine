@@ -141,7 +141,7 @@ void LobbyMenu::Update(const svanes::ClientFrameContext &context,
     const bool controls_visible =
         context.network.IsConnected() && player_count > 0 && !spectator;
     const auto minimum = player_count;
-    const auto maximum = 3 * player_count;
+    const auto maximum = kMaxCities;
     const auto mouse = context.input.MousePosition();
     const bool clickable_bots =
         controls_visible && !ai_names.empty() && players.contains(local_player);

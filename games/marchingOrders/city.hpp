@@ -22,6 +22,9 @@ inline constexpr float kCityControlRadius = 40.0F;
 // Sight radius of an owned city in world units.
 inline constexpr float kCitySightRadius = 40.0F;
 
+// Displacement from the city center to its starting recon unit, in world units.
+inline constexpr svanes::Vector2D kStartingReconOffset{0.0F, 12.0F};
+
 /**
  * Describes a city on the map.
  *
@@ -54,17 +57,17 @@ struct City {
 std::vector<Building> StartingBuildings();
 
 /**
- * Creates one starting city per expected player, spaced evenly on a ring
- * around the map's center with a random rotation. A position too close to
- * water moves to the nearest land far enough inland.
+ * Samples unused land tiles that can fit the buildings and starting recon.
+ * Each sample is uniform. Each city gets up to ten retries to meet the
+ * preferred separation. If all samples are too close, the site farthest
+ * from its nearest city is used.
  *
  * @param terrain The map on which the cities are placed.
- * @param count The number of cities, one per expected player.
- * @return Unclaimed cities in ring order.
+ * @param count The number of cities to place.
+ * @return Unclaimed cities in placement order.
  *
  * @throws std::invalid_argument if count is zero.
- * @throws std::runtime_error if no land is far enough from water, or a
- * building is placed outside the map or on water.
+ * @throws std::runtime_error if too few land tiles can fit the city layout.
  */
 std::vector<City> CreateStartingCities(const Terrain &terrain,
                                        std::uint32_t count);

@@ -489,7 +489,7 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             }
             const auto count = CountLobbyPlayers(slots);
             if (reader.Remaining() != 0 || lobby_cities < count ||
-                lobby_cities > 3 * count) {
+                lobby_cities > kMaxCities) {
                 throw std::invalid_argument(
                     "Lobby snapshot has unexpected data.");
             }

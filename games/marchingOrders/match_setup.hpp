@@ -18,6 +18,10 @@ class Terrain;
 
 // Maximum length of a human lobby name, in ASCII characters.
 inline constexpr std::size_t kMaxPlayerNameLength = 20;
+
+// Maximum number of cities that can be selected for a match.
+inline constexpr std::uint32_t kMaxCities = 100;
+
 /**
  * Represents one seat in the lobby and its assignment at match start.
  *
@@ -53,9 +57,8 @@ std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots);
  * @return The constructed game scenario.
  *
  * @throws std::invalid_argument if no seats are occupied or the city count
- * falls outside of the valid range.
- * @throws std::runtime_error if the terrain cannot accommodate the cities
- * or silos.
+ * falls outside the range from occupied seats to kMaxCities, inclusive.
+ * @throws std::runtime_error if the terrain cannot accommodate the cities.
  */
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,

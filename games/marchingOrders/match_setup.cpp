@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -26,9 +27,10 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       std::span<LobbySlot> slots,
                                       std::uint32_t city_count) {
     const auto count = CountLobbyPlayers(slots);
-    if (count == 0 || city_count < count || city_count > 3ULL * count) {
+    if (count == 0 || city_count < count || city_count > kMaxCities) {
         throw std::invalid_argument(
-            "City count must be between one and three per player.");
+            "City count must be between the player count and " +
+            std::to_string(kMaxCities) + ".");
     }
 
     std::vector<std::uint32_t> teams;
@@ -53,10 +55,8 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
     }
 
     auto cities = CreateStartingCities(terrain, city_count);
-    for (std::size_t index = 0; index < teams.size(); ++index) {
-        std::swap(cities[index], cities[index * cities.size() / teams.size()]);
-    }
     std::mt19937 generator{std::random_device{}()};
+    std::ranges::shuffle(cities, generator);
     for (std::size_t index = teams.size(); index < cities.size(); ++index) {
         auto &city = cities[index];
         const auto building =
@@ -68,18 +68,8 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
     const auto silo = MakeCityBuilding(BuildingType::NuclearSilo);
     const auto silo_count =
         (cities.size() + kCitiesPerSilo - 1) / kCitiesPerSilo;
-    std::vector<std::size_t> silo_sites;
-    for (std::size_t index = 0; index < cities.size(); ++index) {
-        const auto center = cities[index].position;
-        const auto site = silo.WorldPosition(center);
-        if (terrain.CanTraverse(site, site, false)) {
-            silo_sites.push_back(index);
-        }
-    }
-    if (silo_sites.size() < silo_count) {
-        throw std::runtime_error(
-            "Too few cities have land for a nuclear silo.");
-    }
+    std::vector<std::size_t> silo_sites(cities.size());
+    std::iota(silo_sites.begin(), silo_sites.end(), std::size_t{0});
     std::ranges::shuffle(silo_sites, generator);
     for (std::size_t index = 0; index < silo_count; ++index) {
         cities[silo_sites[index]].buildings.push_back(silo);
@@ -92,8 +82,8 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
         if (!scenario->AssignStartingCity(team)) {
             throw std::logic_error("A player has no starting city.");
         }
-        const auto position = scenario->GetCities()[index].position +
-                              svanes::Vector2D{0.0F, 12.0F};
+        const auto position =
+            scenario->GetCities()[index].position + kStartingReconOffset;
         scenario->SpawnUnit(position, UnitType::Recon, team);
     }
     for (std::size_t index = 0; index < slots.size(); ++index) {

@@ -1,3 +1,4 @@
+#include "../match_setup.hpp"
 #include "marching_orders_server.hpp"
 
 #include <svanes/network/clientserver/network_server.hpp>
@@ -24,7 +25,7 @@ int main(int argc, char *argv[]) {
         const auto [end, error] = std::from_chars(
             text.data(), text.data() + text.size(), player_count);
         if (error != std::errc{} || end != text.data() + text.size() ||
-            player_count == 0) {
+            player_count == 0 || player_count > marching_orders::kMaxCities) {
             return usage();
         }
     }

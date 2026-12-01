@@ -21,10 +21,11 @@ namespace marching_orders {
 class MarchingOrdersServer final : public svanes::IServer {
 public:
     /**
-     * Prepares a server for a match with a fixed number of players.
+     * Prepares a server with a fixed number of lobby seats.
      *
-     * @param player_count The number of starting cities to place, one per
-     * expected player.
+     * @param player_count The number of lobby seats offered to players.
+     * @throws std::invalid_argument if player_count is outside the range from
+     * 1 to kMaxCities, inclusive.
      */
     explicit MarchingOrdersServer(std::uint32_t player_count);
 

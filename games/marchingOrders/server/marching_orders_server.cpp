@@ -37,15 +37,20 @@ const std::map<std::string_view, AIFactory *> kAIChoices{
 
 } // namespace
 
-MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count)
-    : slots(player_count) {}
+MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count) {
+    if (player_count == 0 || player_count > kMaxCities) {
+        throw std::invalid_argument("Player count must be between 1 and " +
+                                    std::to_string(kMaxCities) + ".");
+    }
+    slots.resize(player_count);
+}
 
 void MarchingOrdersServer::ClampCityCount() {
     const auto count = CountLobbyPlayers(slots);
     if (city_count == 0) {
         city_count = 2 * count;
     }
-    city_count = std::clamp(city_count, count, 3 * count);
+    city_count = std::clamp(city_count, count, kMaxCities);
 }
 
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
@@ -217,7 +222,7 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                 const auto requested = reader.ReadUint32();
                 const auto count = CountLobbyPlayers(slots);
                 if (reader.Remaining() != 0 || requested < count ||
-                    requested > 3 * count) {
+                    requested > kMaxCities) {
                     throw std::invalid_argument(
                         "City count is outside the lobby range.");
                 }
