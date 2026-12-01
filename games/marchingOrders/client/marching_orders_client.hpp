@@ -2,6 +2,7 @@
 
 #include "../scenario.hpp"
 #include "building_image.hpp"
+#include "building_menu.hpp"
 #include "city_image.hpp"
 #include "unit_image.hpp"
 #include "unit_selection.hpp"
@@ -133,6 +134,8 @@ private:
 
     // The client's selection gestures and highlighted units.
     UnitSelection selection;
+
+    BuildingMenu building_menu;
 
     // The type requested by the next spawn, starting with infantry.
     UnitType next_spawn_type = UnitType::Infantry;

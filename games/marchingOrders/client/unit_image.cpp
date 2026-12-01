@@ -68,7 +68,7 @@ svanes::GeometryPart2D CreateUnitDiagonal() {
  *
  * @throws std::invalid_argument if the type is unknown.
  */
-static UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
+UnitVisual CreateUnitVisual(UnitType type, svanes::Color color) {
     switch (type) {
     case UnitType::Infantry:
         return CreateInfantryVisual(color);

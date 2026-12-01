@@ -376,6 +376,12 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         return;
     }
 
+    if (building_menu.Update(
+            context, scenario.GetCities(), client_id,
+            context.world.GetComponent<svanes::TextLabel>(money_label).font)) {
+        return;
+    }
+
     const auto mouse = context.input.MousePosition();
     const auto position =
         context.camera.ScreenToWorld({mouse.x, mouse.y, 0.0F, 0.0F});
