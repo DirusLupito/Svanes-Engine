@@ -2,18 +2,33 @@
 #include "city.hpp"
 #include "scenario.hpp"
 
+#include <algorithm>
 #include <random>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace marching_orders {
 
+std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots) {
+    return static_cast<std::uint32_t>(
+        std::count_if(slots.begin(), slots.end(), [](const LobbySlot &slot) {
+            return slot.player.has_value() || slot.bot;
+        }));
+}
+
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,
-                                      std::span<const std::uint32_t> players,
+                                      std::span<const LobbySlot> slots,
                                       std::uint32_t city_count) {
-    if (players.empty() || city_count < players.size() ||
-        city_count > 3 * players.size()) {
+    const auto count = CountLobbyPlayers(slots);
+    std::vector<std::uint32_t> players;
+    for (const auto &slot : slots) {
+        if (slot.player) {
+            players.push_back(*slot.player);
+        }
+    }
+    if (players.empty() || city_count < count || city_count > 3 * count) {
         throw std::invalid_argument(
             "City count must be between one and three per player.");
     }

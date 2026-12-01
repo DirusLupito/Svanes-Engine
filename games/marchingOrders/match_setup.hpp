@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 namespace svanes {
@@ -12,6 +14,17 @@ namespace marching_orders {
 
 class Scenario;
 class Terrain;
+
+inline constexpr std::size_t kMaxPlayerNameLength = 20;
+/** 
+ * Represents one player slot in the lobby, including player name and whether the player is a bot or not.
+ */
+struct LobbySlot {
+    std::optional<std::uint32_t> player;
+    bool bot = false;
+};
+
+std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots);
 
 /**
  * Initializes the match, including creating cities, assigning starting cities
@@ -30,7 +43,7 @@ class Terrain;
  */
 std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
                                       svanes::Registry &world,
-                                      std::span<const std::uint32_t> players,
+                                      std::span<const LobbySlot> slots,
                                       std::uint32_t city_count);
 
 } // namespace marching_orders

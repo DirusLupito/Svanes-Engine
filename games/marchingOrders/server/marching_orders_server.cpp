@@ -13,12 +13,20 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
-#include <vector>
+#include <utility>
 
 namespace marching_orders {
 
 MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count)
-    : player_count(player_count) {}
+    : slots(player_count) {}
+
+void MarchingOrdersServer::ClampCityCount() {
+    const auto count = CountLobbyPlayers(slots);
+    if (city_count == 0) {
+        city_count = 2 * count;
+    }
+    city_count = std::clamp(city_count, count, 3 * count);
+}
 
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
     context.events.Subscribe(
@@ -41,16 +49,18 @@ void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
 
 svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
     const svanes::ServerJoinContext &context) {
-    const bool spectator = scenario || players.size() >= player_count;
+    const auto slot =
+        std::find_if(slots.begin(), slots.end(),
+                     [](const LobbySlot &entry) { return !entry.player; });
+    const bool spectator = scenario || slot == slots.end();
     if (spectator) {
         spectators.insert(context.client);
     } else {
-        players.insert(context.client);
-        const auto count = static_cast<std::uint32_t>(players.size());
-        if (city_count == 0) {
-            city_count = 2 * count;
-        }
-        city_count = std::clamp(city_count, count, 3 * count);
+        slot->player = context.client;
+        slot->bot = false;
+        player_names.emplace(context.client,
+                             "PLAYER " + std::to_string(context.client));
+        ClampCityCount();
     }
     std::cout << "Accepting marchingOrders client " << context.client
               << (spectator ? " as a spectator" : "") << ".\n"
@@ -62,11 +72,15 @@ svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
 
 void MarchingOrdersServer::HandleDisconnect(svanes::Registry &,
                                             svanes::ClientId client) {
-    players.erase(client);
     spectators.erase(client);
     if (!scenario) {
-        const auto count = static_cast<std::uint32_t>(players.size());
-        city_count = std::clamp(city_count, count, 3 * count);
+        player_names.erase(client);
+        for (auto &slot : slots) {
+            if (slot.player == client) {
+                slot.player.reset();
+            }
+        }
+        ClampCityCount();
     }
     std::cout << "marchingOrders client " << client << " disconnected.\n"
               << std::flush;
@@ -78,18 +92,55 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
             svanes::MessageReader reader(input.message);
             const auto type = static_cast<OrderType>(reader.ReadUint8());
             if (!scenario && type != OrderType::Start &&
-                type != OrderType::SetCityCount) {
+                type != OrderType::SetCityCount &&
+                type != OrderType::RenamePlayer && type != OrderType::SetBot) {
                 throw std::invalid_argument("The match has not started.");
             }
             switch (type) {
+            case OrderType::SetBot: {
+                if (scenario || !player_names.contains(input.client)) {
+                    throw std::invalid_argument(
+                        "Client cannot change bot slots.");
+                }
+                const auto index = reader.ReadUint32();
+                const bool bot = reader.ReadBool();
+                if (reader.Remaining() != 0 || index >= slots.size() ||
+                    slots[index].player) {
+                    throw std::invalid_argument(
+                        "Bot checkbox requires an empty slot.");
+                }
+                slots[index].bot = bot;
+                ClampCityCount();
+                break;
+            }
+            case OrderType::RenamePlayer: {
+                if (scenario || !player_names.contains(input.client)) {
+                    throw std::invalid_argument(
+                        "Client cannot rename a lobby player.");
+                }
+                auto name = reader.ReadText();
+                if (reader.Remaining() != 0 || name.empty() ||
+                    name.size() > kMaxPlayerNameLength || name.front() == ' ' ||
+                    name.back() == ' ' ||
+                    !std::all_of(name.begin(), name.end(), [](char character) {
+                        return (character >= 'A' && character <= 'Z') ||
+                               (character >= '0' && character <= '9') ||
+                               character == ' ';
+                    })) {
+                    throw std::invalid_argument("Invalid player name.");
+                }
+                player_names.at(input.client) = std::move(name);
+                break;
+            }
             case OrderType::SetCityCount: {
-                if (scenario || !players.contains(input.client)) {
+                if (scenario || !player_names.contains(input.client)) {
                     throw std::invalid_argument(
                         "Client cannot change lobby settings.");
                 }
                 const auto requested = reader.ReadUint32();
-                if (reader.Remaining() != 0 || requested < players.size() ||
-                    requested > 3 * players.size()) {
+                const auto count = CountLobbyPlayers(slots);
+                if (reader.Remaining() != 0 || requested < count ||
+                    requested > 3 * count) {
                     throw std::invalid_argument(
                         "City count is outside the lobby range.");
                 }
@@ -98,13 +149,11 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
             }
             case OrderType::Start: {
                 if (reader.Remaining() != 0 ||
-                    !players.contains(input.client)) {
+                    !player_names.contains(input.client)) {
                     throw std::invalid_argument("Invalid match start request.");
                 }
                 if (!scenario) {
-                    const std::vector<std::uint32_t> teams(players.begin(),
-                                                           players.end());
-                    scenario = CreateMatch(Terrain::Get(), context.world, teams,
+                    scenario = CreateMatch(Terrain::Get(), context.world, slots,
                                            city_count);
                 }
                 break;
@@ -165,6 +214,11 @@ void MarchingOrdersServer::PhysicsUpdate(
     const svanes::ServerPhysicsContext &context) {
     svanes::MessageWriter writer;
     writer.WriteBool(static_cast<bool>(scenario));
+    writer.WriteUint32(static_cast<std::uint32_t>(player_names.size()));
+    for (const auto &[id, name] : player_names) {
+        writer.WriteUint32(id);
+        writer.WriteText(name);
+    }
     if (scenario) {
         const auto colliders = scenario->UpdateUnitMovement();
         if (colliders.size() > 1) {
@@ -177,8 +231,13 @@ void MarchingOrdersServer::PhysicsUpdate(
         const auto snapshot = scenario->MakeSnapshot();
         writer.WriteBytes(snapshot.bytes);
     } else {
-        writer.WriteUint32(static_cast<std::uint32_t>(players.size()));
         writer.WriteUint32(city_count);
+        writer.WriteUint32(static_cast<std::uint32_t>(slots.size()));
+        for (const auto &slot : slots) {
+            writer.WriteBool(slot.player.has_value());
+            writer.WriteUint32(slot.player.value_or(0));
+            writer.WriteBool(slot.bot);
+        }
     }
     context.network.Broadcast(writer.Finish());
 }

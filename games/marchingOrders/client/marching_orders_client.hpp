@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../match_setup.hpp"
 #include "../scenario.hpp"
 #include "building_image.hpp"
 #include "building_menu.hpp"
@@ -15,6 +16,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace marching_orders {
@@ -147,7 +149,8 @@ private:
     BuildingMenu building_menu;
 
     LobbyMenu lobby_menu;
-    std::uint32_t lobby_players = 0;
+    std::map<std::uint32_t, std::string> player_names;
+    std::vector<LobbySlot> lobby_slots;
     std::uint32_t lobby_cities = 0;
     bool match_started = false;
 

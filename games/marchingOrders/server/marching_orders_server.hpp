@@ -1,12 +1,16 @@
 #pragma once
 
+#include "../match_setup.hpp"
 #include "../scenario.hpp"
 
 #include <svanes/network/clientserver/IServer.hpp>
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace marching_orders {
 
@@ -67,15 +71,17 @@ public:
     void PhysicsUpdate(const svanes::ServerPhysicsContext &context) override;
 
 private:
+    void ClampCityCount();
+
     // Authoritative state of the game.
     std::unique_ptr<Scenario> scenario;
 
-    std::set<svanes::ClientId> players;
+    std::vector<LobbySlot> slots;
+    std::map<svanes::ClientId, std::string> player_names;
 
     // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;
 
-    std::uint32_t player_count;
     std::uint32_t city_count = 0;
 };
 

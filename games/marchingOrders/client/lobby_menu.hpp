@@ -1,10 +1,15 @@
 #pragma once
 
+#include "../match_setup.hpp"
+
 #include <svanes/MenuUtilities/font_manager.hpp>
 #include <svanes/entity.hpp>
 
 #include <array>
 #include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
 
 namespace svanes {
 struct ClientFrameContext;
@@ -33,15 +38,14 @@ public:
      * menu.
      *
      * @param context The game context that the menu will use for input.
-     * @param player_count The number of players that are currently connected to
-     * the session.
      * @param city_count The number of cities to be created for this match
      * @param spectator Indicates if a joining player should be a spectator and
      * thus not have access to setup controls.
      */
     void Update(const svanes::ClientFrameContext &context,
-                std::uint32_t player_count, std::uint32_t city_count,
-                bool spectator);
+                const std::map<std::uint32_t, std::string> &players,
+                std::span<const LobbySlot> slots, std::uint32_t city_count,
+                std::uint32_t local_player, bool spectator);
 
     /**
      * Handles closing the menu on match start.
@@ -51,11 +55,34 @@ public:
     void Close(svanes::Registry &world);
 
 private:
+    /**
+     * Handles updating the player roster for the lobby.
+     * 
+     * @param context The game context that the player menu will use for input.
+     * @param players List of human player IDs and their names
+     * @param slots List of lobby slots, including human occupied, bot occupied, and empty slots
+     * @param local_player A given clients player ID
+     * @param spectator Indicates whether this client is a spectator or not
+     */
+    void UpdatePlayers(const svanes::ClientFrameContext &context,
+                       const std::map<std::uint32_t, std::string> &players,
+                       std::span<const LobbySlot> slots,
+                       std::uint32_t local_player, bool spectator);
+
     // All shapes used to construct the menu
-    std::array<svanes::Entity, 4> shapes{};
+    std::array<svanes::Entity, 5> shapes{};
 
     // All labels displayed on the menu
-    std::array<svanes::Entity, 4> labels{};
+    std::array<svanes::Entity, 6> labels{};
+
+    struct PlayerRow {
+        svanes::Entity label;
+        svanes::Entity checkbox;
+    };
+
+    std::vector<PlayerRow> player_rows;
+    std::string name_draft;
+    bool editing_name = false;
 
     // The value of the city selection slider, to be used to determine city
     // count.
