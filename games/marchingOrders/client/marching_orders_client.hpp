@@ -105,6 +105,9 @@ private:
      * Colors each city marker for its current owner.
      *
      * @param world The registry containing the city markers.
+     *
+     * @throws std::runtime_error if the number of cities differs from the
+     * markers created from the first snapshot.
      */
     void UpdateCityView(svanes::Registry &world);
 
@@ -154,6 +157,7 @@ private:
 
     // Building icons grouped by their associated cities in scenario order.
     std::vector<std::vector<BuildingImage>> building_images;
+    svanes::TextureManager *textures = nullptr;
 
     // Screen-space label used to display the local team's balance.
     svanes::Entity money_label{};

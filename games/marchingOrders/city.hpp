@@ -47,16 +47,27 @@ struct City {
 };
 
 /**
- * Creates the cities present at the start of the match.
+ * Provides the building sites every starting city begins with.
+ *
+ * @return The buildings and their offsets from the city center.
+ */
+std::vector<Building> StartingBuildings();
+
+/**
+ * Creates one starting city per expected player, spaced evenly on a ring
+ * around the map's center with a random rotation. A position too close to
+ * water moves to the nearest land far enough inland.
  *
  * @param terrain The map on which the cities are placed.
- * @return Unclaimed cities in the same order on every peer.
+ * @param count The number of cities, one per expected player.
+ * @return Unclaimed cities in ring order.
  *
- * @throws std::out_of_range if a city is placed outside the map.
- * @throws std::runtime_error if a city is placed on water or a building is
- * placed outside the map or on water.
+ * @throws std::invalid_argument if count is zero.
+ * @throws std::runtime_error if no land is far enough from water, or a
+ * building is placed outside the map or on water.
  */
-std::vector<City> CreateStartingCities(const Terrain &terrain);
+std::vector<City> CreateStartingCities(const Terrain &terrain,
+                                       std::uint32_t count);
 
 /**
  * Assigns an unclaimed city to a team joining the match.

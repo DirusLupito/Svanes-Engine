@@ -48,6 +48,7 @@ constexpr float kMinimumTerritoryBorderPixels = 1.5F;
 constexpr float kMoneyLabelMargin = 16.0F;
 
 void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
+    textures = &context.assets;
     const auto &map = scenario.GetTerrain();
     const svanes::ImageData image = LoadTerrainImage(map);
     const auto terrain = context.world.CreateEntity();
@@ -75,19 +76,6 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
     // symbols draw above it.
     context.world.AddComponent<svanes::ZOrder>(fog_map_entity,
                                                svanes::ZOrder{3});
-
-    const auto &cities = scenario.GetCities();
-    city_images.reserve(cities.size());
-    building_images.reserve(cities.size());
-    for (const auto &city : cities) {
-        city_images.emplace_back(context.world, context.assets, map,
-                                 city.position);
-        auto &images = building_images.emplace_back();
-        images.reserve(city.buildings.size());
-        for (const auto &building : city.buildings) {
-            images.emplace_back(context.world, building, city.position);
-        }
-    }
 
     money_label = context.world.CreateEntity();
     context.world.AddComponent<svanes::TextLabel>(
@@ -253,6 +241,10 @@ void MarchingOrdersClient::UpdateMoneyView(svanes::Registry &world) {
 
 void MarchingOrdersClient::UpdateCityView(svanes::Registry &world) {
     const auto &cities = scenario.GetCities();
+    if (cities.size() != city_images.size()) {
+        throw std::runtime_error(
+            "The server changed the number of cities during the match.");
+    }
     for (std::size_t index = 0; index < cities.size(); ++index) {
         city_images[index].SetOwner(world, cities[index].owner);
     }
@@ -358,6 +350,20 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
     const auto messages = context.network.PollMessages();
     if (!messages.empty()) {
         scenario.ApplySnapshot(messages.back());
+        if (city_images.empty()) {
+            const auto &cities = scenario.GetCities();
+            city_images.reserve(cities.size());
+            building_images.reserve(cities.size());
+            for (const auto &city : cities) {
+                city_images.emplace_back(context.world, *textures,
+                                         scenario.GetTerrain(), city.position);
+                auto &images = building_images.emplace_back();
+                images.reserve(city.buildings.size());
+                for (const auto &building : city.buildings) {
+                    images.emplace_back(context.world, building, city.position);
+                }
+            }
+        }
         UpdateScenarioView(context.world);
     }
     UpdateTerritoryView(context, !messages.empty());

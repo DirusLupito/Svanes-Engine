@@ -8,8 +8,11 @@
 
 namespace marching_orders {
 
+MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count)
+    : player_count(player_count) {}
+
 void MarchingOrdersServer::Initialize(svanes::ServerContext &context) {
-    scenario.emplace(Terrain::Get(), context.world);
+    scenario.emplace(Terrain::Get(), context.world, player_count);
     std::cout << "Hello, world! marchingOrders server.\n" << std::flush;
 }
 

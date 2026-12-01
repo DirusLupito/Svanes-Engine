@@ -196,12 +196,10 @@ struct TerritoryOwnership {
 class Scenario {
 public:
     /**
-     * Creates a client view ready to receive the match state.
+     * Creates a client view ready to receive the match state. Cities arrive
+     * with the first snapshot.
      *
      * @param terrain The map used throughout the match.
-     *
-     * @throws std::runtime_error if a city is placed on water.
-     * @throws std::out_of_range if a city is placed outside the map.
      */
     explicit Scenario(const Terrain &terrain);
 
@@ -211,11 +209,15 @@ public:
      * @param terrain The map used throughout the match.
      * @param world The registry in which units live. It must outlive the
      * scenario.
+     * @param city_count The number of starting cities, one per expected
+     * player.
      *
-     * @throws std::runtime_error if a city is placed on water.
-     * @throws std::out_of_range if a city is placed outside the map.
+     * @throws std::invalid_argument if city_count is zero.
+     * @throws std::runtime_error if no land is far enough from water for a
+     * city.
      */
-    Scenario(const Terrain &terrain, svanes::Registry &world);
+    Scenario(const Terrain &terrain, svanes::Registry &world,
+             std::uint32_t city_count);
 
     /**
      * Removes the scenario's simulated units from the physics world.

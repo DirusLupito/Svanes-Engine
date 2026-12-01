@@ -4,6 +4,7 @@
 
 #include <svanes/network/clientserver/IServer.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <set>
 
@@ -14,6 +15,14 @@ namespace marching_orders {
  */
 class MarchingOrdersServer final : public svanes::IServer {
 public:
+    /**
+     * Prepares a server for a match with a fixed number of players.
+     *
+     * @param player_count The number of starting cities to place, one per
+     * expected player.
+     */
+    explicit MarchingOrdersServer(std::uint32_t player_count);
+
     /**
      * Prepares the server for a game session.
      *
@@ -63,6 +72,8 @@ private:
 
     // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;
+
+    std::uint32_t player_count;
 };
 
 } // namespace marching_orders

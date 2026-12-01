@@ -50,7 +50,7 @@ constexpr std::size_t kMoneyRecordBytes = 2 * sizeof(std::uint32_t);
 
 // Bytes occupied by one city's ownership record in a snapshot.
 constexpr std::size_t kCityRecordBytes =
-    sizeof(std::uint8_t) + sizeof(std::uint32_t);
+    2 * sizeof(float) + sizeof(std::uint8_t) + sizeof(std::uint32_t);
 
 svanes::Color TeamColor(std::uint32_t team) {
     if (team == 1) {
@@ -323,12 +323,12 @@ Scenario::Scenario(const Terrain &terrain) : terrain(terrain) {
     control.origin = {-0.5F * terrain.Width(), -0.5F * terrain.Height()};
     territory_owners.resize(static_cast<std::size_t>(control.columns) *
                             control.rows);
-
-    cities = CreateStartingCities(terrain);
 }
 
-Scenario::Scenario(const Terrain &terrain, svanes::Registry &world)
+Scenario::Scenario(const Terrain &terrain, svanes::Registry &world,
+                   std::uint32_t city_count)
     : Scenario(terrain) {
+    cities = CreateStartingCities(terrain, city_count);
     simulation =
         std::make_unique<Simulation>(world, SupplySystem{terrain, control});
 }
@@ -646,6 +646,7 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
     svanes::MessageWriter writer;
     writer.WriteUint32(static_cast<std::uint32_t>(units.size()));
     writer.WriteUint32(static_cast<std::uint32_t>(money.size()));
+    writer.WriteUint32(static_cast<std::uint32_t>(cities.size()));
     for (const auto &[id, state] : units) {
         writer.WriteUint32(id);
         writer.WriteFloat32(state.transform.x);
@@ -664,6 +665,8 @@ svanes::NetworkMessage Scenario::MakeSnapshot() const {
     }
 
     for (const auto &city : cities) {
+        writer.WriteFloat32(city.position.x);
+        writer.WriteFloat32(city.position.y);
         writer.WriteBool(city.owner.has_value());
         writer.WriteUint32(city.owner.value_or(0));
     }
@@ -684,15 +687,16 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
     svanes::MessageReader reader(message);
     const auto count = reader.ReadUint32();
     const auto money_count = reader.ReadUint32();
-    const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes +
-                            cities.size() * kCityRecordBytes;
+    const auto city_count = reader.ReadUint32();
+    const auto grid_bytes = territory_owners.size() * kTerritoryRecordBytes;
     if (reader.Remaining() < grid_bytes ||
         reader.Remaining() - grid_bytes !=
             static_cast<std::uint64_t>(count) * kUnitRecordBytes +
-                static_cast<std::uint64_t>(money_count) * kMoneyRecordBytes) {
+                static_cast<std::uint64_t>(money_count) * kMoneyRecordBytes +
+                static_cast<std::uint64_t>(city_count) * kCityRecordBytes) {
         throw std::invalid_argument(
-            "Scenario snapshot has an invalid roster, control grid, or money "
-            "size.");
+            "Scenario snapshot has an invalid roster, control grid, money, or "
+            "city size.");
     }
 
     std::map<svanes::Entity, UnitState> received;
@@ -743,17 +747,25 @@ void Scenario::ApplySnapshot(const svanes::NetworkMessage &message) {
              .contested = contested});
     }
 
-    // The map already supplies the city positions in snapshot order.
-
-    std::vector<City> received_cities = cities;
-    for (auto &city : received_cities) {
+    std::vector<City> received_cities;
+    received_cities.reserve(city_count);
+    for (std::uint32_t i = 0; i < city_count; ++i) {
+        const svanes::Vector2D position{reader.ReadFloat32(),
+                                        reader.ReadFloat32()};
         const bool has_owner = reader.ReadBool();
         const auto team = reader.ReadUint32();
+        if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
+            throw std::invalid_argument(
+                "Scenario snapshot contains a nonfinite city position.");
+        }
         if (!has_owner && team != 0) {
             throw std::invalid_argument(
                 "Scenario snapshot contains invalid city ownership.");
         }
-        city.owner = has_owner ? std::optional{team} : std::nullopt;
+        received_cities.push_back(
+            {.position = position,
+             .owner = has_owner ? std::optional{team} : std::nullopt,
+             .buildings = StartingBuildings()});
     }
 
     std::map<std::uint32_t, std::uint32_t> received_money;
