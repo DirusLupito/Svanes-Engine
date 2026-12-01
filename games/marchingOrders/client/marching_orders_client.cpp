@@ -91,6 +91,7 @@ void MarchingOrdersClient::Initialize(svanes::ClientContext &context) {
             .visible = false});
 
     selection.Initialize(context.world);
+    line_move.Initialize(context.world);
 
     std::cout << "Hello, world! marchingOrders client.\n" << std::flush;
 }
@@ -391,13 +392,13 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         next_spawn_type =
             static_cast<UnitType>(next % std::to_underlying(UnitType::Count));
     }
-    if (const auto selected = selection.SelectedUnits();
-        context.network.IsConnected() && !selected.empty() &&
-        context.input.WasMouseButtonPressed(svanes::MouseButton::Right)) {
+    const auto selected = selection.SelectedUnits();
+    if (const auto click =
+            line_move.Update(context, selected, {position.x, position.y})) {
         std::optional<svanes::Entity> target;
         for (const auto &[id, image] : unit_images) {
             if (units.at(id).team != client_id &&
-                image.Contains(context.world, {position.x, position.y})) {
+                image.Contains(context.world, *click)) {
                 target = id;
                 break;
             }
@@ -411,7 +412,7 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             }
         } else {
             for (const auto &order :
-                 MakeFormationMoveOrders(selected, {position.x, position.y})) {
+                 MakeFormationMoveOrders(selected, *click)) {
                 context.network.Send(order.Encode());
             }
         }
