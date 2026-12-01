@@ -113,12 +113,16 @@ private:
     // Simulation microseconds accumulated toward the next AI tick.
     svanes::TicCount elapsed_ai_tics = 0;
 
+    // The list of seat states in the lobby.
     std::vector<LobbySlot> slots;
+
+    // Display names for human clients, keyed by their network IDs.
     std::map<svanes::ClientId, std::string> player_names;
 
     // Client IDs admitted as spectators.
     std::set<svanes::ClientId> spectators;
 
+    // The number of cities selected by the server for the match.
     std::uint32_t city_count = 0;
 };
 

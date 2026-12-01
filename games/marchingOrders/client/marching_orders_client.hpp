@@ -149,9 +149,20 @@ private:
     BuildingMenu building_menu;
 
     LobbyMenu lobby_menu;
+
+    // Display names keyed by team ID. The match roster includes bots.
     std::map<std::uint32_t, std::string> player_names;
+
+    // Seat assignments from the latest lobby snapshot, in server order.
     std::vector<LobbySlot> lobby_slots;
+
+    // Display names of the controllers offered by the lobby server.
+    std::vector<std::string> lobby_ai_names;
+
+    // The number of cities selected by the server for the match.
     std::uint32_t lobby_cities = 0;
+
+    // Whether the server has started the match and sent the first snapshot.
     bool match_started = false;
 
     // The type requested by the next spawn, starting with infantry.

@@ -14,10 +14,23 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <variant>
 
 namespace marching_orders {
+
+namespace {
+
+// Function type for creating an AI instance.
+using AIFactory = std::unique_ptr<AI>();
+
+// Maps each offered AI name to the factory that creates it at match start.
+const std::map<std::string_view, AIFactory*> kAIChoices{
+    {IdleAI{}.Name(),
+     []() -> std::unique_ptr<AI> { return std::make_unique<IdleAI>(); }}};
+
+} // namespace
 
 MarchingOrdersServer::MarchingOrdersServer(std::uint32_t player_count)
     : slots(player_count) {}
@@ -59,7 +72,7 @@ svanes::JoinResponse MarchingOrdersServer::HandleJoinRequest(
         spectators.insert(context.client);
     } else {
         slot->player = context.client;
-        slot->bot = false;
+        slot->bot_name.clear();
         player_names.emplace(context.client,
                              "PLAYER " + std::to_string(context.client));
         ClampCityCount();
@@ -151,13 +164,14 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                         "Client cannot change bot slots.");
                 }
                 const auto index = reader.ReadUint32();
-                const bool bot = reader.ReadBool();
+                auto name = reader.ReadText();
                 if (reader.Remaining() != 0 || index >= slots.size() ||
-                    slots[index].player) {
+                    slots[index].player ||
+                    (!name.empty() && !kAIChoices.contains(name))) {
                     throw std::invalid_argument(
-                        "Bot checkbox requires an empty slot.");
+                        "Invalid AI choice for this lobby slot.");
                 }
-                slots[index].bot = bot;
+                slots[index].bot_name = std::move(name);
                 ClampCityCount();
                 break;
             }
@@ -206,7 +220,7 @@ void MarchingOrdersServer::Update(const svanes::ServerUpdateContext &context) {
                     for (const auto &slot : slots) {
                         if (slot.bot_team) {
                             bots.emplace(*slot.bot_team,
-                                         std::make_unique<IdleAI>());
+                                         kAIChoices.at(slot.bot_name)());
                         }
                     }
                 }
@@ -256,10 +270,15 @@ void MarchingOrdersServer::PhysicsUpdate(
     const svanes::ServerPhysicsContext &context) {
     svanes::MessageWriter writer;
     writer.WriteBool(static_cast<bool>(scenario));
-    writer.WriteUint32(static_cast<std::uint32_t>(player_names.size()));
+    writer.WriteUint32(
+        static_cast<std::uint32_t>(player_names.size() + bots.size()));
     for (const auto &[id, name] : player_names) {
         writer.WriteUint32(id);
         writer.WriteText(name);
+    }
+    for (const auto &[team, ai] : bots) {
+        writer.WriteUint32(team);
+        writer.WriteText(ai->Name());
     }
     if (scenario) {
         const auto colliders = scenario->UpdateUnitMovement();
@@ -275,11 +294,15 @@ void MarchingOrdersServer::PhysicsUpdate(
         writer.WriteBytes(snapshot.bytes);
     } else {
         writer.WriteUint32(city_count);
+        writer.WriteUint32(static_cast<std::uint32_t>(kAIChoices.size()));
+        for (const auto &[name, create] : kAIChoices) {
+            writer.WriteText(name);
+        }
         writer.WriteUint32(static_cast<std::uint32_t>(slots.size()));
         for (const auto &slot : slots) {
             writer.WriteBool(slot.player.has_value());
             writer.WriteUint32(slot.player.value_or(0));
-            writer.WriteBool(slot.bot);
+            writer.WriteText(slot.bot_name);
         }
     }
     context.network.Broadcast(writer.Finish());

@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 
 namespace svanes {
 class Registry;
@@ -15,21 +16,28 @@ namespace marching_orders {
 class Scenario;
 class Terrain;
 
+// Maximum length of a human lobby name, in ASCII characters.
 inline constexpr std::size_t kMaxPlayerNameLength = 20;
 /**
  * Represents one seat in the lobby and its assignment at match start.
  *
  * FIELDS:
  * - player is the human client's ID, or empty when no human holds the seat.
- * - bot indicates that the seat is marked for a bot.
- * - bot_team is the team assigned to a bot seat when the match starts.
+ * - bot_name is the selected AI's display name, or empty when no AI is selected.
+ * - bot_team is the bot's team ID, assigned at match start for AI seats.
  */
 struct LobbySlot {
     std::optional<std::uint32_t> player;
-    bool bot = false;
+    std::string bot_name;
     std::optional<std::uint32_t> bot_team;
 };
 
+/**
+ * Counts the lobby seats that will receive teams at match start.
+ *
+ * @param slots The lobby seats and their current assignments.
+ * @return The number of seats held by a human or configured with an AI.
+ */
 std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots);
 
 /**

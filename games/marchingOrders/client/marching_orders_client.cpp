@@ -386,7 +386,8 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
         for (std::uint32_t index = 0; index < name_count; ++index) {
             const auto id = reader.ReadUint32();
             auto name = reader.ReadText();
-            if (name.empty() || name.size() > kMaxPlayerNameLength ||
+            if (name.empty() ||
+                (!started && name.size() > kMaxPlayerNameLength) ||
                 !names.emplace(id, std::move(name)).second) {
                 throw std::invalid_argument("Invalid player list.");
             }
@@ -418,19 +419,33 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
             received_snapshot = true;
         } else if (!match_started) {
             lobby_cities = reader.ReadUint32();
+            // Validate each seat's AI against the choices in the same snapshot.
+            const auto ai_count = reader.ReadUint32();
+            std::vector<std::string> ai_names;
+            for (std::uint32_t index = 0; index < ai_count; ++index) {
+                auto name = reader.ReadText();
+                if (name.empty() ||
+                    std::ranges::find(ai_names, name) != ai_names.end()) {
+                    throw std::invalid_argument("Invalid lobby AI name.");
+                }
+                ai_names.push_back(std::move(name));
+            }
             const auto slot_count = reader.ReadUint32();
             std::vector<LobbySlot> slots;
             for (std::uint32_t index = 0; index < slot_count; ++index) {
                 const bool occupied = reader.ReadBool();
                 const auto id = reader.ReadUint32();
-                const bool bot = reader.ReadBool();
-                if ((occupied && (bot || !player_names.contains(id))) ||
-                    (!occupied && id != 0)) {
+                auto bot_name = reader.ReadText();
+                if ((occupied &&
+                     (!bot_name.empty() || !player_names.contains(id))) ||
+                    (!occupied && id != 0) ||
+                    (!bot_name.empty() &&
+                     std::ranges::find(ai_names, bot_name) == ai_names.end())) {
                     throw std::invalid_argument("Invalid lobby slot.");
                 }
                 slots.push_back(
                     {.player = occupied ? std::optional{id} : std::nullopt,
-                     .bot = bot});
+                     .bot_name = std::move(bot_name)});
             }
             const auto count = CountLobbyPlayers(slots);
             if (reader.Remaining() != 0 || lobby_cities < count ||
@@ -439,14 +454,15 @@ void MarchingOrdersClient::Update(const svanes::ClientFrameContext &context) {
                     "Lobby snapshot has unexpected data.");
             }
             lobby_slots.swap(slots);
+            lobby_ai_names.swap(ai_names);
         }
     }
     if (context.input.WasPressed(svanes::Key::Escape)) {
         quit = true;
     }
     if (!match_started) {
-        lobby_menu.Update(context, player_names, lobby_slots, lobby_cities,
-                          client_id, spectator);
+        lobby_menu.Update(context, player_names, lobby_slots, lobby_ai_names,
+                          lobby_cities, client_id, spectator);
         return;
     }
     UpdateTerritoryView(context, received_snapshot);

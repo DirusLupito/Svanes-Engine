@@ -15,9 +15,84 @@
 #include <cmath>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace marching_orders {
+
+namespace {
+
+// Distance between consecutive seat or option centers, in screen pixels.
+constexpr float kSeatSpacing = 40.0F;
+
+/**
+ * Locates a lobby seat's field.
+ *
+ * @param viewport The lobby viewport in screen pixels.
+ * @param seat The zero-based seat index in lobby order.
+ *
+ * @return The seat field's bounds in screen pixels.
+ */
+svanes::Rectangle2D SeatBounds(svanes::Rectangle2D viewport, std::size_t seat) {
+    return {.x = viewport.x + 170.0F,
+            .y = viewport.y - kSeatSpacing + kSeatSpacing * seat,
+            .width = 300.0F,
+            .height = 36.0F};
+}
+
+/**
+ * Positions the dropdown below its seat when it fits, or above it otherwise.
+ *
+ * @param viewport The lobby viewport in screen pixels.
+ * @param seat The zero-based index of the seat that opened the dropdown.
+ * @param option_count The total number of rows in the dropdown.
+ *
+ * @return The dropdown panel's bounds in screen pixels.
+ */
+svanes::Rectangle2D DropdownBounds(svanes::Rectangle2D viewport,
+                                   std::size_t seat, std::size_t option_count) {
+    const auto field = SeatBounds(viewport, seat);
+    const float height = option_count * kSeatSpacing;
+    const float below = field.y + field.height * 0.5F;
+    const float bottom = viewport.y + viewport.height * 0.5F;
+    const float top = below + height <= bottom
+                          ? below
+                          : field.y - field.height * 0.5F - height;
+    return {.x = field.x,
+            .y = top + height * 0.5F,
+            .width = field.width,
+            .height = height};
+}
+
+/**
+ * Locates a row within the dropdown panel.
+ *
+ * @param panel The panel's bounds in screen pixels.
+ * @param index The zero-based option index, counted from the top.
+ *
+ * @return The option row's bounds in screen pixels.
+ */
+svanes::Rectangle2D OptionBounds(svanes::Rectangle2D panel, std::size_t index) {
+    return {.x = panel.x,
+            .y = panel.y - panel.height * 0.5F + kSeatSpacing * (index + 0.5F),
+            .width = panel.width,
+            .height = kSeatSpacing};
+}
+
+/**
+ * Tests whether a point lies inside a screen-space rectangle.
+ *
+ * @param bounds The rectangle's bounds in screen pixels.
+ * @param point The point to test in screen pixels.
+ *
+ * @return True if the point lies strictly inside the rectangle.
+ */
+bool Contains(svanes::Rectangle2D bounds, svanes::Vector2D point) {
+    return std::abs(point.x - bounds.x) < bounds.width * 0.5F &&
+           std::abs(point.y - bounds.y) < bounds.height * 0.5F;
+}
+
+} // namespace
 
 void LobbyMenu::Initialize(svanes::Registry &world, svanes::FontHandle font) {
     for (std::size_t index = 0; index < shapes.size(); ++index) {
@@ -41,11 +116,16 @@ void LobbyMenu::Initialize(svanes::Registry &world, svanes::FontHandle font) {
                               .visible = index < 2 || index == 4});
         world.AddComponent<svanes::ZOrder>(labels[index], svanes::ZOrder{45});
     }
+    bot_dropdown_background = world.CreateEntity();
+    world.AddComponent<svanes::Transform>(bot_dropdown_background);
+    world.AddComponent<svanes::ZOrder>(bot_dropdown_background,
+                                       svanes::ZOrder{46});
 }
 
 void LobbyMenu::Update(const svanes::ClientFrameContext &context,
                        const std::map<std::uint32_t, std::string> &players,
                        std::span<const LobbySlot> slots,
+                       std::span<const std::string> ai_names,
                        std::uint32_t city_count, std::uint32_t local_player,
                        bool spectator) {
     const auto player_count = CountLobbyPlayers(slots);
@@ -63,8 +143,13 @@ void LobbyMenu::Update(const svanes::ClientFrameContext &context,
     const auto minimum = player_count;
     const auto maximum = 3 * player_count;
     const auto mouse = context.input.MousePosition();
+    const bool clickable_bots =
+        controls_visible && !ai_names.empty() && players.contains(local_player);
+    const bool dropdown_clicked =
+        UpdateBotDropdown(context, slots, ai_names, clickable_bots);
     const bool clicked =
-        context.input.WasMouseButtonPressed(svanes::MouseButton::Left);
+        context.input.WasMouseButtonPressed(svanes::MouseButton::Left) &&
+        !dropdown_clicked;
     if (!controls_visible) {
         dragging = false;
     }
@@ -148,14 +233,107 @@ void LobbyMenu::Update(const svanes::ClientFrameContext &context,
         writer.WriteUint8(static_cast<std::uint8_t>(OrderType::Start));
         context.network.Send(writer.Finish());
     }
-    UpdatePlayers(context, players, slots, local_player, spectator);
+    UpdatePlayers(context, players, slots, local_player, spectator,
+                  ai_names.size(), clicked);
+}
+
+bool LobbyMenu::UpdateBotDropdown(const svanes::ClientFrameContext &context,
+                                  std::span<const LobbySlot> slots,
+                                  std::span<const std::string> ai_names,
+                                  bool editable) {
+    // A new lobby snapshot can assign the open seat to a human player.
+    if (open_bot_slot && (!editable || *open_bot_slot >= slots.size() ||
+                          slots[*open_bot_slot].player)) {
+        open_bot_slot.reset();
+    }
+
+    const auto viewport = context.camera.Viewport();
+    const auto mouse = context.input.MousePosition();
+    const bool clicked =
+        context.input.WasMouseButtonPressed(svanes::MouseButton::Left);
+    // The first choice sends an empty AI name to clear the seat.
+    const auto option_count = ai_names.size() + 1;
+    const auto option_name = [&](std::size_t index) -> std::string_view {
+        return index == 0 ? std::string_view{} : ai_names[index - 1];
+    };
+
+    bool handled = false;
+    if (clicked && open_bot_slot) {
+        const auto panel =
+            DropdownBounds(viewport, *open_bot_slot, option_count);
+        for (std::size_t index = 0; index < option_count; ++index) {
+            if (Contains(OptionBounds(panel, index), mouse)) {
+                svanes::MessageWriter writer;
+                writer.WriteUint8(static_cast<std::uint8_t>(OrderType::SetBot));
+                writer.WriteUint32(static_cast<std::uint32_t>(*open_bot_slot));
+                writer.WriteText(option_name(index));
+                context.network.Send(writer.Finish());
+                break;
+            }
+        }
+        open_bot_slot.reset();
+        // A dismissal click belongs to the dropdown, even outside its panel.
+        handled = true;
+    } else if (clicked && editable) {
+        for (std::size_t index = 0; index < slots.size(); ++index) {
+            if (!slots[index].player &&
+                Contains(SeatBounds(viewport, index), mouse)) {
+                open_bot_slot = index;
+                editing_name = false;
+                handled = true;
+                break;
+            }
+        }
+    }
+
+    const auto label_count = open_bot_slot ? option_count : 0;
+    while (bot_dropdown_labels.size() > label_count) {
+        context.world.DestroyEntity(bot_dropdown_labels.back());
+        bot_dropdown_labels.pop_back();
+    }
+    if (!open_bot_slot) {
+        context.world.RemoveComponent<svanes::SolidShape>(
+            bot_dropdown_background);
+        return handled;
+    }
+
+    const auto panel = DropdownBounds(viewport, *open_bot_slot, option_count);
+    context.world.AddComponent<svanes::SolidShape>(
+        bot_dropdown_background,
+        svanes::SolidShape{.color = {35, 45, 60},
+                           .geometry = context.camera.ScreenToWorld(panel)});
+    const auto font =
+        context.world.GetComponent<svanes::TextLabel>(labels[4]).font;
+    while (bot_dropdown_labels.size() < label_count) {
+        const auto label = context.world.CreateEntity();
+        context.world.AddComponent<svanes::TextLabel>(
+            label,
+            svanes::TextLabel{.font = font,
+                              .alignment = svanes::TextAlignment::Center});
+        context.world.AddComponent<svanes::ZOrder>(label, svanes::ZOrder{47});
+        bot_dropdown_labels.push_back(label);
+    }
+    for (std::size_t index = 0; index < label_count; ++index) {
+        const auto option = OptionBounds(panel, index);
+        auto &label = context.world.GetComponent<svanes::TextLabel>(
+            bot_dropdown_labels[index]);
+        const auto name = option_name(index);
+        label.text = name.empty() ? "Empty" : name;
+        label.position = {option.x - viewport.x + viewport.width * 0.5F,
+                          option.y - viewport.y + viewport.height * 0.5F};
+        label.color =
+            Contains(option, mouse) || name == slots[*open_bot_slot].bot_name
+                ? svanes::Color{140, 200, 255}
+                : svanes::Color{255, 255, 255};
+    }
+    return handled;
 }
 
 void LobbyMenu::UpdatePlayers(
     const svanes::ClientFrameContext &context,
     const std::map<std::uint32_t, std::string> &players,
     std::span<const LobbySlot> slots, std::uint32_t local_player,
-    bool spectator) {
+    bool spectator, std::size_t ai_count, bool clicked) {
     const auto viewport = context.camera.Viewport();
     const auto local = players.find(local_player);
     const auto local_slot = std::find_if(slots.begin(), slots.end(),
@@ -164,20 +342,14 @@ void LobbyMenu::UpdatePlayers(
                                          });
     const bool editable = local != players.end() && local_slot != slots.end() &&
                           !spectator && context.network.IsConnected();
-    const svanes::Rectangle2D field{
-        .x = viewport.x + 170.0F,
-        .y = viewport.y - 40.0F +
-             40.0F *
-                 static_cast<float>(std::distance(slots.begin(), local_slot)),
-        .width = 300.0F,
-        .height = 36.0F};
+    const auto field =
+        SeatBounds(viewport, std::distance(slots.begin(), local_slot));
     const auto mouse = context.input.MousePosition();
     if (!editable) {
         editing_name = false;
     }
-    if (context.input.WasMouseButtonPressed(svanes::MouseButton::Left)) {
-        if (editable && std::abs(mouse.x - field.x) <= field.width * 0.5F &&
-            std::abs(mouse.y - field.y) <= field.height * 0.5F) {
+    if (clicked) {
+        if (editable && Contains(field, mouse)) {
             if (!editing_name) {
                 name_draft = local->second;
                 editing_name = true;
@@ -243,7 +415,7 @@ void LobbyMenu::UpdatePlayers(
     while (player_rows.size() > slots.size()) {
         const auto row = player_rows.back();
         context.world.DestroyEntity(row.label);
-        context.world.DestroyEntity(row.checkbox);
+        context.world.DestroyEntity(row.selector);
         player_rows.pop_back();
     }
     const auto font =
@@ -257,64 +429,47 @@ void LobbyMenu::UpdatePlayers(
                               .alignment = svanes::TextAlignment::Center});
         context.world.AddComponent<svanes::ZOrder>(row.label,
                                                    svanes::ZOrder{45});
-        context.world.AddComponent<svanes::Transform>(row.checkbox);
-        context.world.AddComponent<svanes::ZOrder>(row.checkbox,
+        context.world.AddComponent<svanes::Transform>(row.selector);
+        context.world.AddComponent<svanes::ZOrder>(row.selector,
                                                    svanes::ZOrder{44});
         player_rows.push_back(row);
     }
+    const auto panel =
+        open_bot_slot ? std::optional{DropdownBounds(viewport, *open_bot_slot,
+                                                     ai_count + 1)}
+                      : std::nullopt;
     for (std::size_t index = 0; index < slots.size(); ++index) {
         const auto &slot = slots[index];
         const auto &row = player_rows[index];
-        const float y = viewport.y - 40.0F + 40.0F * index;
+        const auto bounds = SeatBounds(viewport, index);
+        const bool selector_visible = !slot.player && editable && ai_count > 0;
         auto &label = context.world.GetComponent<svanes::TextLabel>(row.label);
-        label.text = slot.player ? (slot.player == local_player && editing_name
-                                        ? name_draft + "_"
-                                        : players.at(*slot.player))
-                                 : (slot.bot ? "BOT" : "EMPTY");
+        label.text = slot.player
+                         ? (slot.player == local_player && editing_name
+                                ? name_draft + "_"
+                                : players.at(*slot.player))
+                         : (slot.bot_name.empty() ? "Empty" : slot.bot_name);
+        if (selector_visible) {
+            label.text += "  v";
+        }
         label.color = slot.player == local_player
                           ? svanes::Color{140, 200, 255}
                           : svanes::Color{255, 255, 255};
-        label.position = {viewport.width * 0.5F + 170.0F,
-                          viewport.height * 0.5F - 40.0F + 40.0F * index};
-        const svanes::Rectangle2D checkbox{
-            .x = viewport.x + 300.0F, .y = y, .width = 18.0F, .height = 18.0F};
-        if (!slot.player && editable &&
-            context.input.WasMouseButtonPressed(svanes::MouseButton::Left) &&
-            std::abs(mouse.x - checkbox.x) <= checkbox.width * 0.5F &&
-            std::abs(mouse.y - checkbox.y) <= checkbox.height * 0.5F) {
-            svanes::MessageWriter writer;
-            writer.WriteUint8(static_cast<std::uint8_t>(OrderType::SetBot));
-            writer.WriteUint32(static_cast<std::uint32_t>(index));
-            writer.WriteBool(!slot.bot);
-            context.network.Send(writer.Finish());
+        label.position = {bounds.x - viewport.x + viewport.width * 0.5F,
+                          bounds.y - viewport.y + viewport.height * 0.5F};
+        // Text renders after world shapes, so hide rows under the open list.
+        label.visible = !panel || !Contains(*panel, {bounds.x, bounds.y});
+        if (selector_visible) {
+            context.world.AddComponent<svanes::SolidShape>(
+                row.selector,
+                svanes::SolidShape{.color = Contains(bounds, mouse)
+                                                ? svanes::Color{45, 75, 105}
+                                                : svanes::Color{35, 45, 60},
+                                   .geometry =
+                                       context.camera.ScreenToWorld(bounds)});
+        } else {
+            context.world.RemoveComponent<svanes::SolidShape>(row.selector);
         }
-        svanes::CompositeShape2D box;
-        for (const float side : {-1.0F, 1.0F}) {
-            box.parts.push_back({.shape = context.camera.ScreenToWorld(
-                                     {.x = checkbox.x + side * 8.0F,
-                                      .y = y,
-                                      .width = 2.0F,
-                                      .height = 18.0F})});
-            box.parts.push_back(
-                {.shape = context.camera.ScreenToWorld({.x = checkbox.x,
-                                                        .y = y + side * 8.0F,
-                                                        .width = 14.0F,
-                                                        .height = 2.0F})});
-        }
-        if (slot.bot) {
-            box.parts.push_back(
-                {.shape = context.camera.ScreenToWorld({.x = checkbox.x,
-                                                        .y = y,
-                                                        .width = 10.0F,
-                                                        .height = 10.0F})});
-        }
-        svanes::Color checkbox_color{140, 200, 255};
-        if (slot.player || !editable) {
-            checkbox_color.alpha = 0;
-        }
-        context.world.AddComponent<svanes::SolidShape>(
-            row.checkbox, svanes::SolidShape{.color = checkbox_color,
-                                             .geometry = std::move(box)});
     }
 }
 
@@ -327,9 +482,15 @@ void LobbyMenu::Close(svanes::Registry &world) {
     }
     for (const auto &row : player_rows) {
         world.DestroyEntity(row.label);
-        world.DestroyEntity(row.checkbox);
+        world.DestroyEntity(row.selector);
     }
     player_rows.clear();
+    for (const auto label : bot_dropdown_labels) {
+        world.DestroyEntity(label);
+    }
+    bot_dropdown_labels.clear();
+    world.DestroyEntity(bot_dropdown_background);
+    open_bot_slot.reset();
 }
 
 } // namespace marching_orders

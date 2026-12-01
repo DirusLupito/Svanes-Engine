@@ -10,6 +10,13 @@ namespace marching_orders {
 class IdleAI final : public AI {
 public:
     /**
+     * Identifies the idle AI in the lobby and match roster.
+     *
+     * @return The display name used to select and identify idle bots.
+     */
+    std::string_view Name() const override;
+
+    /**
      * Returns an empty order list for the team's tick.
      *
      * @param scenario The current match state.

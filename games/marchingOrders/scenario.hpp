@@ -37,6 +37,10 @@ svanes::Color TeamColor(std::uint32_t team);
  * - Move directs an existing unit to a destination.
  * - Spawn requests a new unit at a position on the map.
  * - Pursue directs an existing unit to follow and attack an enemy unit.
+ * - Start requests that the lobby begin the match.
+ * - SetCityCount sets the number of cities to place at match start.
+ * - RenamePlayer changes the requesting client's lobby name.
+ * - SetBot selects an AI for a lobby seat by name. An empty name clears it.
  * - Produce adds a unit to a building's production queue.
  */
 enum class OrderType : std::uint8_t {

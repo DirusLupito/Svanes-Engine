@@ -14,7 +14,7 @@ namespace marching_orders {
 std::uint32_t CountLobbyPlayers(std::span<const LobbySlot> slots) {
     return static_cast<std::uint32_t>(
         std::count_if(slots.begin(), slots.end(), [](const LobbySlot &slot) {
-            return slot.player.has_value() || slot.bot;
+            return slot.player.has_value() || !slot.bot_name.empty();
         }));
 }
 
@@ -38,7 +38,7 @@ std::unique_ptr<Scenario> CreateMatch(const Terrain &terrain,
         const auto &slot = slots[index];
         if (slot.player) {
             teams.push_back(*slot.player);
-        } else if (slot.bot) {
+        } else if (!slot.bot_name.empty()) {
             while (std::ranges::any_of(slots, [&](const LobbySlot &candidate) {
                 return candidate.player == next_bot_team;
             })) {

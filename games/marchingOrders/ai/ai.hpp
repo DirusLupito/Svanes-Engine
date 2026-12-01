@@ -3,6 +3,7 @@
 #include "../scenario.hpp"
 
 #include <cstdint>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -21,6 +22,14 @@ using AIOrder = std::variant<MoveOrder, ProductionOrder>;
 class AI {
 public:
     virtual ~AI() = default;
+
+    /**
+     * Identifies this AI type in the lobby and match roster.
+     *
+     * @return The unique, nonempty display name for this AI type. The
+     * referenced text must remain valid for the lifetime of the program.
+     */
+    virtual std::string_view Name() const = 0;
 
     /**
      * Decides which orders to issue on this AI tick.
